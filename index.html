@@ -2198,6 +2198,7 @@
         loadLevel(0);
         loadProgress();
         resize();
+        document.getElementById("start-game").focus();
         window.addEventListener("resize", resize);
         document.addEventListener("visibilitychange", () => {
           if (document.hidden && gameStarted && !paused) {
