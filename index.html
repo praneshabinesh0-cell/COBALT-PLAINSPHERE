@@ -582,6 +582,7 @@
         },
         {
           name: "Limestone Choir", ringAngles: [0, STEP, 0], tideCycle: 16000, requiredGlyphs: 3,
+          parasiteInterval: 18, maxParasites: 2, parasitePatrol: true,
           nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"], [1, 5, "cyan"], [2, 5, "magenta"], [0, 9, "cyan"], [1, 9, "pearl"], [2, 9, "cyan"], [2, 11, "pearl"]]
         },
         {
@@ -624,6 +625,10 @@
         }
 
         rotate(steps) {
+          if (isRingJammed(this.index)) {
+            toast("Magnetic teeth jammed — degauss with D.");
+            return;
+          }
           this.target += steps * STEP;
           this.velocity += steps * STEP * 1.2;
           this.dragging = false;
@@ -1642,7 +1647,9 @@
         parasites.push({
           ringIndex,
           angle: Math.random() * TAU,
-          orbitSpeed: (Math.random() < .5 ? -1 : 1) * (.18 + Math.random() * .08)
+          orbitSpeed: (Math.random() < .5 ? -1 : 1) * (.18 + Math.random() * .08),
+          targetSlot: Math.floor(Math.random() * 12),
+          retargetTimer: 0
         });
         toast("Magnetic parasite detected — degauss with D.");
       }
@@ -1661,7 +1668,25 @@
         }
         shockwaves.forEach(wave => { wave.age += dt; });
         shockwaves = shockwaves.filter(wave => wave.age < wave.duration);
-        parasites.forEach(parasite => { parasite.angle += parasite.orbitSpeed * dt; });
+        parasites.forEach(parasite => {
+          const ring = rings[parasite.ringIndex];
+          parasite.angle += parasite.orbitSpeed * dt;
+          parasite.retargetTimer -= dt;
+          if (!ring || !LEVELS[levelIndex].parasitePatrol) return;
+          if (parasite.retargetTimer <= 0) {
+            const sectors = railEdges.filter(edge =>
+              edgeIsActive(edge) && (edge.a[0] === parasite.ringIndex || edge.b[0] === parasite.ringIndex)
+            );
+            if (sectors.length) {
+              parasite.targetSlot = sectors[Math.floor(Math.random() * sectors.length)].slot;
+            } else {
+              parasite.targetSlot = Math.round(normalizeAngle(parasite.angle - ring.angle) / STEP) % 12;
+            }
+            parasite.retargetTimer = 2.2;
+          }
+          const targetAngle = ring.angle + parasite.targetSlot * STEP;
+          parasite.angle += shortestAngle(targetAngle, parasite.angle) * Math.min(1, dt * 1.4);
+        });
         degaussCooldown = Math.max(0, degaussCooldown - dt);
         degaussTimer = Math.max(0, degaussTimer - dt);
         updateDegaussButton();
@@ -1728,6 +1753,16 @@
           ctx.stroke();
         }
         ctx.shadowBlur = 0;
+      }
+
+      function isRingJammed(ringIndex) {
+        if (!LEVELS[levelIndex].parasitePatrol) return false;
+        const ring = rings[ringIndex];
+        if (!ring) return false;
+        return parasites.some(parasite =>
+          parasite.ringIndex === ringIndex &&
+          Math.abs(shortestAngle(parasite.angle, ring.angle + parasite.targetSlot * STEP)) < STEP * .2
+        );
       }
 
       function pulseDegauss() {
@@ -2274,6 +2309,10 @@
 
       function rotateSelected(steps) {
         if (!rings[selectedRing]) return;
+        if (isRingJammed(selectedRing)) {
+          toast("Magnetic teeth jammed — degauss with D.");
+          return;
+        }
         storeUndoState();
         playStoneRumble();
         rings[selectedRing].rotate(steps);
@@ -2331,6 +2370,10 @@
         const point = pointerPosition(event);
         const index = hitTest(point.x, point.y);
         if (index < 0) return;
+        if (isRingJammed(index)) {
+          toast("Magnetic teeth jammed — degauss with D.");
+          return;
+        }
         const undoDepth = undoStack.length;
         storeUndoState();
         pointer.undoSnapshot = undoStack.length > undoDepth;
