@@ -349,6 +349,45 @@
       backdrop-filter: blur(9px);
     }
 
+    .run-summary {
+      margin: 18px 0 22px;
+      padding: 14px;
+      border: 1px solid rgba(201, 218, 196, .2);
+      background: rgba(5, 23, 31, .56);
+    }
+
+    .run-summary[hidden] { display: none; }
+    .run-summary .eyebrow { margin-bottom: 12px; }
+    .run-summary dl {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px 8px;
+      margin: 0;
+    }
+    .run-summary dl div { display: grid; gap: 5px; }
+    .run-summary dt {
+      color: #8da7a0;
+      font-size: 8px;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+    .run-summary dd {
+      margin: 0;
+      color: #e8ddb4;
+      font-size: 14px;
+      letter-spacing: .08em;
+    }
+    .run-badge {
+      display: inline-block;
+      margin-top: 14px;
+      padding: 6px 10px;
+      border: 1px solid rgba(111, 240, 197, .42);
+      color: #a4ffdc;
+      font-size: 8px;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
     @keyframes veil-in {
       from { opacity: 0; }
       to { opacity: 1; }
@@ -447,6 +486,16 @@
       <p class="eyebrow" id="victory-eyebrow">Portal stabilized</p>
       <h2 id="victory-title">THE REEF REMEMBERS</h2>
       <p id="victory-copy">The sky-light finds its way home.</p>
+      <div id="run-summary" class="run-summary" hidden>
+        <p class="eyebrow">Full run summary</p>
+        <dl>
+          <div><dt>Score</dt><dd id="summary-score">0</dd></div>
+          <div><dt>Max Combo</dt><dd id="summary-combo">0</dd></div>
+          <div><dt>Best Time</dt><dd id="summary-best-time">—</dd></div>
+          <div><dt>Level 10</dt><dd id="summary-clear">Locked</dd></div>
+        </dl>
+        <strong class="run-badge">Level 10 Cleared</strong>
+      </div>
       <button id="next-level" class="primary-action" type="button">Continue</button>
     </div>
   </section>
@@ -509,6 +558,12 @@
       let elapsedSeconds = 0;
       let hullIntegrity = 100;
       let score = 0;
+      let combo = 0;
+      let maxCombo = 0;
+      let runElapsedSeconds = 0;
+      let bestTimeSeconds = null;
+      let level10Cleared = false;
+      let lastRunSummary = null;
       let lastDisplayedSecond = -1;
       let phaseIndex = 0;
       let phaseRemaining = 6;
@@ -980,6 +1035,7 @@
         stateLabel.textContent = rings[selectedRing].name + " · " +
           Math.round(normalizeAngle(rings[selectedRing].angle) * 180 / Math.PI) + "°";
         moveCount = 0;
+        combo = 0;
         updateMoveCount();
         hullIntegrity = config.hullIntegrity || 100;
         updateHullReadout();
@@ -1014,8 +1070,22 @@
               highestUnlockedLevel = Math.max(0, Math.min(LEVELS.length - 1, progress.highestUnlockedLevel));
             }
             if (progress && typeof progress.muted === "boolean") muted = progress.muted;
+            if (progress && Number.isFinite(progress.bestTimeSeconds) && progress.bestTimeSeconds > 0) {
+              bestTimeSeconds = progress.bestTimeSeconds;
+            }
+            if (progress && typeof progress.level10Cleared === "boolean") {
+              level10Cleared = progress.level10Cleared;
+            }
+            const summary = progress && progress.lastRunSummary;
+            if (summary && Number.isFinite(summary.score) && Number.isFinite(summary.maxCombo) &&
+                Number.isFinite(summary.runTimeSeconds) && Number.isFinite(summary.bestTimeSeconds) &&
+                summary.level10Cleared === true) {
+              lastRunSummary = summary;
+            }
           }
-          note.textContent = "Unlocked tides are saved in this browser.";
+          note.textContent = level10Cleared && bestTimeSeconds !== null
+            ? "Level 10 cleared · best time " + formatDuration(bestTimeSeconds) + "."
+            : "Unlocked tides are saved in this browser.";
         } catch (error) {
           console.warn("Unable to load campaign progress.", error);
           note.textContent = "Browser storage is unavailable; unlocked tides may not persist.";
@@ -1026,8 +1096,12 @@
 
       function saveProgress() {
         try {
-          window.localStorage.setItem(PROGRESS_KEY, JSON.stringify({ highestUnlockedLevel, muted }));
-          document.getElementById("progress-note").textContent = "Unlocked tides are saved in this browser.";
+          window.localStorage.setItem(PROGRESS_KEY, JSON.stringify({
+            highestUnlockedLevel, muted, bestTimeSeconds, level10Cleared, lastRunSummary
+          }));
+          document.getElementById("progress-note").textContent = level10Cleared && bestTimeSeconds !== null
+            ? "Level 10 cleared · best time " + formatDuration(bestTimeSeconds) + "."
+            : "Unlocked tides are saved in this browser.";
         } catch (error) {
           console.warn("Unable to save campaign progress.", error);
           document.getElementById("progress-note").textContent =
@@ -1177,11 +1251,16 @@
 
       function updateGlyphsAndPortal(dt) {
         const circuits = activeCircuitEdges();
-        const nextCircuits = new Set(circuits.map(edge => edge.id));
-        if (gameStarted && !portalErupting && circuits.some(edge => !previousCircuits.has(edge.id))) {
+        const formedCircuits = circuits.filter(edge => !previousCircuits.has(edge.id));
+        if (gameStarted && !portalErupting && formedCircuits.length) {
           playChime();
+          combo += formedCircuits.length;
+          maxCombo = Math.max(maxCombo, combo);
+          score += formedCircuits.length * 100 + combo * 25;
+          updateScoreReadout();
         }
-        previousCircuits = nextCircuits;
+        if (!circuits.length) combo = 0;
+        previousCircuits = new Set(circuits.map(edge => edge.id));
 
         const nextGlyphs = new Set();
         for (const edge of circuits) {
@@ -1247,9 +1326,10 @@
         const spin = time * (.00035 + ratio * .0017);
 
         if (portalErupting) {
+          const finale = levelIndex === LEVELS.length - 1;
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
-          const beamWidth = unit * (.018 + eruptionProgress * .12);
+          const beamWidth = unit * (.018 + eruptionProgress * (finale ? .22 : .12));
           const beam = ctx.createLinearGradient(center.x, 0, center.x, center.y);
           beam.addColorStop(0, "rgba(132,255,225,0)");
           beam.addColorStop(.52, "rgba(157,255,235," + (.12 + eruptionProgress * .2) + ")");
@@ -1264,6 +1344,18 @@
           ctx.lineTo(center.x + beamWidth * .42, center.y);
           ctx.closePath();
           ctx.fill();
+          if (finale) {
+            for (let ring = 0; ring < 3; ring++) {
+              const radius = unit * (.08 + eruptionProgress * (.25 + ring * .065));
+              ctx.beginPath();
+              ctx.arc(center.x, center.y, radius, 0, TAU);
+              ctx.lineWidth = Math.max(1.5, unit * .009 * (1 - eruptionProgress));
+              ctx.strokeStyle = "rgba(151,255,231," + ((1 - eruptionProgress) * .68) + ")";
+              ctx.shadowColor = "#8fffe7";
+              ctx.shadowBlur = unit * .035;
+              ctx.stroke();
+            }
+          }
           ctx.restore();
         }
 
@@ -2464,6 +2556,20 @@
         portalErupting = true;
         eruptionTimer = 0;
         eruptionProgress = 0;
+        if (levelIndex === LEVELS.length - 1) {
+          shake = Math.max(shake, unit * .035);
+          for (let spark = 0; spark < 110; spark++) {
+            const angle = Math.random() * TAU;
+            const speed = unit * (.18 + Math.random() * .62);
+            particles.push({
+              x: center.x, y: center.y,
+              vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+              life: .8 + Math.random() * 1.5, maxLife: 2.3,
+              size: 1.5 + Math.random() * 3,
+              color: spark % 3 ? "#91ffe5" : "#f7e4a5"
+            });
+          }
+        }
         playPortalEruption();
         toast("The sky portal is opening.");
       }
@@ -2474,10 +2580,18 @@
         const hullBonus = Math.round(hullIntegrity * (config.hullBonusPerPoint || 0));
         score += hullBonus;
         updateScoreReadout();
+        const finalLevel = levelIndex === LEVELS.length - 1;
         highestUnlockedLevel = Math.min(LEVELS.length - 1, Math.max(highestUnlockedLevel, levelIndex + 1));
+        if (finalLevel) {
+          level10Cleared = true;
+          const clearTime = Math.floor(runElapsedSeconds);
+          if (bestTimeSeconds === null || clearTime < bestTimeSeconds) bestTimeSeconds = clearTime;
+          lastRunSummary = {
+            score, maxCombo, runTimeSeconds: clearTime, bestTimeSeconds, level10Cleared: true
+          };
+        }
         saveProgress();
         populateLevelSelect();
-        const finalLevel = levelIndex === LEVELS.length - 1;
         document.getElementById("victory-eyebrow").textContent =
           "Level " + ROMAN_NUMERALS[levelIndex] + " · portal stabilized";
         document.getElementById("victory-title").textContent =
@@ -2487,6 +2601,14 @@
           : config.name + " is aligned. The next tide waits beyond.";
         document.getElementById("victory-copy").textContent =
           victoryCopy + (config.hullBonusPerPoint ? " Hull bonus +" + hullBonus + " · score " + score + "." : "");
+        const summary = document.getElementById("run-summary");
+        summary.hidden = !finalLevel;
+        if (finalLevel) {
+          document.getElementById("summary-score").textContent = String(score);
+          document.getElementById("summary-combo").textContent = String(maxCombo);
+          document.getElementById("summary-best-time").textContent = formatDuration(bestTimeSeconds);
+          document.getElementById("summary-clear").textContent = level10Cleared ? "Cleared" : "Incomplete";
+        }
         document.getElementById("next-level").textContent = finalLevel ? "Return to the reef" : "Continue";
         victoryOverlay.classList.remove("hidden");
         document.getElementById("next-level").focus();
@@ -2512,6 +2634,9 @@
           return;
         }
         score = 0;
+        combo = 0;
+        maxCombo = 0;
+        runElapsedSeconds = 0;
         updateScoreReadout();
         loadLevel(chosenLevel);
         gameStarted = true;
@@ -2559,9 +2684,14 @@
         const totalSeconds = Math.floor(elapsedSeconds);
         if (totalSeconds === lastDisplayedSecond) return;
         lastDisplayedSecond = totalSeconds;
+        document.getElementById("level-time").textContent = "Time · " + formatDuration(totalSeconds);
+      }
+
+      function formatDuration(seconds) {
+        const totalSeconds = Math.max(0, Math.floor(seconds));
         const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
-        const seconds = String(totalSeconds % 60).padStart(2, "0");
-        document.getElementById("level-time").textContent = "Time · " + minutes + ":" + seconds;
+        const remaining = String(totalSeconds % 60).padStart(2, "0");
+        return minutes + ":" + remaining;
       }
 
       function recordMove() {
@@ -2817,6 +2947,7 @@
         }
         if (gameStarted && !won) {
           elapsedSeconds += dt;
+          runElapsedSeconds += dt;
           updateLevelTimer();
           updatePhase(dt);
         }
