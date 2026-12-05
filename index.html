@@ -2019,6 +2019,7 @@
 
       canvas.addEventListener("pointerdown", event => {
         if (!gameStarted || paused || portalErupting || victoryOpen) return;
+        if (event.isPrimary === false || (event.pointerType === "mouse" && event.button !== 0)) return;
         const point = pointerPosition(event);
         const index = hitTest(point.x, point.y);
         if (index < 0) return;
