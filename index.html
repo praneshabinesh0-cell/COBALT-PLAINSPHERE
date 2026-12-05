@@ -466,6 +466,7 @@
       let pausedForVisibility = false;
       let moveCount = 0;
       let elapsedSeconds = 0;
+      let lastDisplayedSecond = -1;
       let portalCharge = 0;
       let portalErupting = false;
       let eruptionTimer = 0;
@@ -1950,6 +1951,8 @@
 
       function updateLevelTimer() {
         const totalSeconds = Math.floor(elapsedSeconds);
+        if (totalSeconds === lastDisplayedSecond) return;
+        lastDisplayedSecond = totalSeconds;
         const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
         const seconds = String(totalSeconds % 60).padStart(2, "0");
         document.getElementById("level-time").textContent = "Time · " + minutes + ":" + seconds;
