@@ -623,7 +623,8 @@
         },
         {
           name: "Parasite Convergence", ringAngles: [0, STEP, -STEP, 0], tideCycle: 28000, requiredGlyphs: 6,
-          parasiteInterval: 18, maxParasites: 4, parasitePairSpawn: true, degaussCooldown: 6,
+          parasiteInterval: 20, maxParasites: 4, parasitePairSpawn: true, degaussCooldown: 5,
+          tremorInterval: 15, shockwaveDuration: 1.5, phaseDurations: [5, 4, 3.5],
           cyanOvercharge: .35, overchargeWindow: 1.5,
           nodes: [
             [0, 0, "cyan"], [1, 0, "magenta"], [0, 2, "magenta"], [1, 2, "cyan"],
@@ -1749,9 +1750,10 @@
       }
 
       function spawnTremor() {
-        shockwaves.push({ age: 0, duration: 1.8 });
+        const duration = LEVELS[levelIndex].shockwaveDuration || 1.8;
+        shockwaves.push({ age: 0, duration });
         if (LEVELS[levelIndex].doubleShockwaves) {
-          shockwaves.push({ age: -.48, duration: 1.8 });
+          shockwaves.push({ age: -.48, duration });
         }
         shake = Math.max(shake, unit * .012);
         toast("Tectonic tremor — steady the rings.");
