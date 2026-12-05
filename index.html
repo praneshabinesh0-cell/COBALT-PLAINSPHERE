@@ -496,6 +496,7 @@
         moved: false, undoSnapshot: false
       };
       let shake = 0;
+      let hitStopTimer = 0;
       let toastTimer = 0;
       let won = false;
       let levelIndex = 0;
@@ -636,6 +637,9 @@
           name: "Deep-Crust Overload", ringAngles: [0, STEP, -STEP, STEP], tideCycle: 30000,
           requiredGlyphs: 6, requiredCircuitStars: 7, alignmentToleranceDegrees: 3.5,
           phaseDurations: [4, 3, 3.5], portalHoldDuration: 4.5,
+          tremorInterval: 10, doubleShockwaves: true, shockwaveDuration: 1.4,
+          oreInterval: 11, oreDamage: 12, parasiteInterval: 12, maxParasites: 3,
+          degaussCooldown: 5, hullIntegrity: 100, hullDamage: 12, hullBonusPerPoint: 10,
           nodes: [
             [0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"],
             [0, 5, "cyan"], [1, 5, "magenta"], [1, 7, "magenta"], [2, 7, "cyan"],
@@ -928,6 +932,7 @@
         undoStack = [];
         particles = [];
         shake = 0;
+        hitStopTimer = 0;
         litGlyphs = new Set();
         previousCircuits = new Set();
         constellationIndex = 0;
@@ -1972,6 +1977,11 @@
         degaussTimer = .65;
         const cleared = parasites.length;
         parasites = [];
+        if (cleared) {
+          shake = Math.max(shake, unit * .026);
+          hitStopTimer = Math.max(hitStopTimer, .09);
+          playStaticCrackle();
+        }
         toast(cleared > 1 ? cleared + " magnetic parasites cleared." :
           cleared === 1 ? "Magnetic parasite cleared." : "Degauss pulse released.");
       }
@@ -2770,6 +2780,11 @@
         const dt = Math.min(.04, (time - (lastTime || time)) / 1000);
         lastTime = time;
         if (paused) {
+          requestAnimationFrame(frame);
+          return;
+        }
+        if (hitStopTimer > 0) {
+          hitStopTimer = Math.max(0, hitStopTimer - dt);
           requestAnimationFrame(frame);
           return;
         }
