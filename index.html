@@ -459,6 +459,7 @@
       let highestUnlockedLevel = 0;
       let gameStarted = false;
       let paused = false;
+      let pausedAt = null;
       let moveCount = 0;
       let elapsedSeconds = 0;
       let portalCharge = 0;
@@ -1842,6 +1843,13 @@
 
       function setPaused(value) {
         if (!gameStarted || portalErupting || victoryOpen) return;
+        if (value === paused) return;
+        if (value) {
+          pausedAt = performance.now();
+        } else if (pausedAt !== null) {
+          tideStartTime += performance.now() - pausedAt;
+          pausedAt = null;
+        }
         paused = value;
         pauseOverlay.classList.toggle("hidden", !paused);
         const button = document.getElementById("pause-toggle");
