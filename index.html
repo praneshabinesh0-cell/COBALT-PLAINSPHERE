@@ -463,6 +463,7 @@
       let gameStarted = false;
       let paused = false;
       let pausedAt = null;
+      let pausedForVisibility = false;
       let moveCount = 0;
       let elapsedSeconds = 0;
       let portalCharge = 0;
@@ -2156,6 +2157,15 @@
         loadProgress();
         resize();
         window.addEventListener("resize", resize);
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden && gameStarted && !paused) {
+            pausedForVisibility = true;
+            setPaused(true);
+          } else if (!document.hidden && pausedForVisibility) {
+            pausedForVisibility = false;
+            setPaused(false);
+          }
+        });
         updateReadout();
         requestAnimationFrame(frame);
       }
