@@ -146,6 +146,10 @@
       text-transform: uppercase;
     }
 
+    #phase-readout[data-phase="cyan"] { color: #80f5f2; }
+    #phase-readout[data-phase="amber"] { color: #f2c56f; }
+    #phase-readout[data-phase="red"] { color: #ff8291; }
+
     .bottom-copy {
       max-width: 360px;
       color: #9fb6b0;
@@ -389,7 +393,8 @@
       <div class="readout" aria-live="polite">
         <div class="readout-label">Selected ring</div>
         <div id="current-state">Middle · idle</div>
-        <div id="core-state" class="readout-label" style="margin-top:8px">Glyphs · 0/2 aligned</div>
+        <div id="core-state" class="readout-label" style="margin-top:8px">Stars · 0/3 aligned</div>
+        <div id="phase-readout" class="readout-label" style="margin-top:6px" data-phase="cyan">CYAN · 6.0s</div>
         <div id="move-count" class="readout-label" style="margin-top:6px">Moves · 0</div>
         <div id="level-time" class="readout-label" style="margin-top:6px">Time · 00:00</div>
         <div class="level-indicator"><span>Level</span><strong id="level-number">I</strong><span>/ V</span></div>
@@ -457,6 +462,7 @@
       const TAU = Math.PI * 2;
       const STEP = Math.PI / 6;
       const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const PHASE_NAMES = ["CYAN", "AMBER", "RED"];
       const COLORS = {
         cyan: { core: "#9afff2", glow: "#35f1ee", dark: "#117e8a" },
         magenta: { core: "#ffd1e7", glow: "#ff58a6", dark: "#a72867" },
@@ -489,6 +495,9 @@
       let moveCount = 0;
       let elapsedSeconds = 0;
       let lastDisplayedSecond = -1;
+      let phaseIndex = 0;
+      let phaseRemaining = 6;
+      let lastPhaseDisplay = "";
       let portalCharge = 0;
       let portalErupting = false;
       let eruptionTimer = 0;
@@ -518,10 +527,11 @@
       const victoryOverlay = document.getElementById("victory-overlay");
       const pauseOverlay = document.getElementById("pause-overlay");
       const levelLabel = document.getElementById("level-number");
-      const LEVELS = [
+      const CONFIG = [
         {
-          name: "Pelagic Primer", ringAngles: [0, STEP], tideCycle: 24000, requiredGlyphs: 2,
-          nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 5, "magenta"], [1, 5, "cyan"]]
+          name: "Shallow Cobalt Vein", ringAngles: [0, STEP], tideCycle: 24000, requiredGlyphs: 3,
+          alignmentToleranceDegrees: 6, phaseDurations: [6, 4, 3], oreInterval: 28,
+          nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 5, "magenta"], [1, 5, "cyan"], [0, 9, "cyan"], [1, 9, "magenta"]]
         },
         {
           name: "Pearl Passage", ringAngles: [0, -STEP], tideCycle: 18000, requiredGlyphs: 2,
@@ -540,6 +550,7 @@
           nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"], [1, 5, "cyan"], [2, 5, "magenta"], [1, 7, "magenta"], [2, 7, "cyan"], [2, 9, "cyan"], [3, 9, "magenta"]]
         }
       ];
+      const LEVELS = CONFIG;
 
       class Ring {
         constructor(index, radiusFactor, widthFactor, angle, name) {
@@ -815,6 +826,10 @@
         victoryOpen = false;
         won = false;
         tideStartTime = performance.now();
+        phaseIndex = 0;
+        phaseRemaining = (config.phaseDurations || [6, 4, 3])[0];
+        lastPhaseDisplay = "";
+        updatePhaseReadout();
         selectedRing = Math.min(1, rings.length - 1);
         levelLabel.textContent = ROMAN_NUMERALS[levelIndex];
         message.classList.remove("visible");
@@ -933,7 +948,8 @@
       }
 
       function edgeIsActive(edge) {
-        return angularAlignment(edge) < STEP * .19 && !isGateClosed(edge);
+        const tolerance = (LEVELS[levelIndex].alignmentToleranceDegrees || STEP * .19 * 180 / Math.PI) * Math.PI / 180;
+        return angularAlignment(edge) <= tolerance && !isGateClosed(edge);
       }
 
       function isGateClosed(edge) {
@@ -1029,7 +1045,8 @@
           const railAngle = normalizeAngle(angleA + shortestAngle(angleB, angleA) * .5);
           for (let glyph = 0; glyph < 6; glyph++) {
             const glyphAngle = glyph * TAU / 6 - Math.PI / 2;
-            if (Math.abs(shortestAngle(railAngle, glyphAngle)) < STEP * .24) nextGlyphs.add(glyph);
+            const tolerance = (LEVELS[levelIndex].alignmentToleranceDegrees || STEP * .24 * 180 / Math.PI) * Math.PI / 180;
+            if (Math.abs(shortestAngle(railAngle, glyphAngle)) <= tolerance) nextGlyphs.add(glyph);
           }
         }
         litGlyphs = nextGlyphs;
@@ -1749,7 +1766,32 @@
 
       function updateCoreReadout() {
         const required = LEVELS[levelIndex].requiredGlyphs;
-        coreLabel.textContent = "Glyphs · " + Math.min(litGlyphs.size, required) + "/" + required + " aligned";
+        coreLabel.textContent = "Stars · " + Math.min(litGlyphs.size, required) + "/" + required + " aligned";
+      }
+
+      function phaseDuration(index) {
+        return (LEVELS[levelIndex].phaseDurations || [6, 4, 3])[index];
+      }
+
+      function updatePhaseReadout() {
+        const label = document.getElementById("phase-readout");
+        const name = PHASE_NAMES[phaseIndex];
+        const content = name + " · " + Math.max(0, phaseRemaining).toFixed(1) + "s";
+        if (content !== lastPhaseDisplay) {
+          label.textContent = content;
+          label.dataset.phase = name.toLowerCase();
+          lastPhaseDisplay = content;
+        }
+      }
+
+      function updatePhase(dt) {
+        if (!gameStarted) return;
+        phaseRemaining -= dt;
+        while (phaseRemaining <= 0) {
+          phaseIndex = (phaseIndex + 1) % PHASE_NAMES.length;
+          phaseRemaining += phaseDuration(phaseIndex);
+        }
+        updatePhaseReadout();
       }
 
       function toast(text) {
@@ -2230,6 +2272,7 @@
         if (gameStarted && !won) {
           elapsedSeconds += dt;
           updateLevelTimer();
+          updatePhase(dt);
         }
         updateTide(time);
         rings.forEach(ring => {
