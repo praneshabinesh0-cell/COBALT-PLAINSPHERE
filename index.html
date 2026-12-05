@@ -480,7 +480,7 @@
         magenta: { core: "#ffd1e7", glow: "#ff58a6", dark: "#a72867" },
         pearl: { core: "#fff5d5", glow: "#eaf7ff", dark: "#b9d8da" }
       };
-      const ROMAN_NUMERALS = ["I", "II", "III", "IV", "V"];
+      const ROMAN_NUMERALS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
       const PROGRESS_KEY = "coralPlanisphere.progress";
 
       let width = 0;
@@ -598,6 +598,15 @@
           tremorInterval: 12, doubleShockwaves: true, oreInterval: 12, oreDamage: 10,
           hullIntegrity: 100, hullDamage: 10, hullBonusPerPoint: 10,
           nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"], [1, 5, "cyan"], [2, 5, "magenta"], [1, 7, "magenta"], [2, 7, "cyan"], [2, 9, "cyan"], [3, 9, "magenta"]]
+        },
+        {
+          name: "Tectonic Crust", ringAngles: [0, STEP, 0, -STEP], tideCycle: 24000, requiredGlyphs: 5,
+          counterDrift: true, counterTorque: .6,
+          nodes: [
+            [0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"],
+            [1, 5, "cyan"], [2, 5, "magenta"], [1, 7, "magenta"], [2, 7, "cyan"],
+            [2, 9, "cyan"], [3, 9, "magenta"]
+          ]
         }
       ];
       const LEVELS = CONFIG;
@@ -621,6 +630,10 @@
           this.bandWidth = unit * this.widthFactor;
           const difference = this.target - this.angle;
           this.velocity += difference * 42 * dt;
+          const config = LEVELS[levelIndex];
+          if (config.counterDrift && this.index !== selectedRing && phaseIndex > 0) {
+            this.velocity -= Math.sign(this.velocity || difference) * config.counterTorque * dt;
+          }
           this.velocity *= Math.exp(-9 * dt);
           this.angle += this.velocity * dt;
 
