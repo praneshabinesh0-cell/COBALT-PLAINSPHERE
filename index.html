@@ -1841,6 +1841,7 @@
         button.textContent = muted ? "×" : "♫";
         button.setAttribute("aria-label", muted ? "Enable audio" : "Mute audio");
         button.title = muted ? "Enable audio" : "Mute audio";
+        button.setAttribute("aria-pressed", String(muted));
         if (audioMaster && audioContext) {
           audioMaster.gain.setTargetAtTime(muted ? 0 : .2, audioContext.currentTime, .02);
         }
