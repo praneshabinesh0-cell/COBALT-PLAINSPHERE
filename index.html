@@ -451,7 +451,10 @@
       let lastTime = 0;
       let selectedRing = 1;
       let hoveredRing = -1;
-      let pointer = { x: -1000, y: -1000, down: false, lastAngle: 0, startAngle: 0, ring: -1 };
+      let pointer = {
+        x: -1000, y: -1000, down: false, lastAngle: 0, startAngle: 0, ring: -1,
+        moved: false, undoSnapshot: false
+      };
       let shake = 0;
       let toastTimer = 0;
       let won = false;
@@ -1997,6 +2000,7 @@
         canvas.style.cursor = "grabbing";
         const angle = Math.atan2(point.y - center.y, point.x - center.x);
         const delta = shortestAngle(angle, pointer.lastAngle);
+        if (Math.abs(delta) > .001) pointer.moved = true;
         ring.angle += delta;
         ring.target = Math.round(ring.angle / STEP) * STEP;
         ring.velocity = delta * 16;
@@ -2009,7 +2013,10 @@
         const point = pointerPosition(event);
         const index = hitTest(point.x, point.y);
         if (index < 0) return;
+        const undoDepth = undoStack.length;
         storeUndoState();
+        pointer.undoSnapshot = undoStack.length > undoDepth;
+        pointer.moved = false;
         playStoneRumble();
         selectedRing = index;
         hoveredRing = index;
@@ -2034,8 +2041,10 @@
           ring.target += Math.round(ring.velocity / STEP) * STEP * .12;
           ring.target = Math.round(ring.target / STEP) * STEP;
           ring.velocity += shortestAngle(ring.target, ring.angle) * 5;
-          if (Math.abs(shortestAngle(ring.target, pointer.startAngle)) > 0.001) recordMove();
+          if (pointer.moved) recordMove();
         }
+        if (!pointer.moved && pointer.undoSnapshot) undoStack.pop();
+        pointer.undoSnapshot = false;
         canvas.style.cursor = hoveredRing >= 0 ? "grab" : "default";
         canvas.releasePointerCapture(event.pointerId);
       });
@@ -2047,8 +2056,10 @@
         if (ring) {
           ring.dragging = false;
           ring.target = Math.round(ring.angle / STEP) * STEP;
-          if (Math.abs(shortestAngle(ring.target, pointer.startAngle)) > 0.001) recordMove();
+          if (pointer.moved) recordMove();
         }
+        if (!pointer.moved && pointer.undoSnapshot) undoStack.pop();
+        pointer.undoSnapshot = false;
         canvas.style.cursor = "default";
       });
 
