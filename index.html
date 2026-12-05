@@ -421,7 +421,7 @@
     <footer class="bottombar">
       <div class="bottom-copy">
         <strong>Align opposite charges</strong> to light the keyholes. Fill the portal and hold the
-        constellation for three seconds. The tide seals gates at its peak.
+        constellation until the portal stabilizes. The tide seals gates at its peak.
         <br>Drag rings or select with <strong>1–4</strong>; use <strong>← / →</strong>, Q / E,
         <strong>Space</strong> to switch rings, <strong>Z</strong> to undo, <strong>R</strong> to reset,
         and <strong>D</strong> to degauss.
@@ -608,6 +608,15 @@
             [0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"],
             [1, 5, "cyan"], [2, 5, "magenta"], [1, 7, "magenta"], [2, 7, "cyan"],
             [2, 9, "cyan"], [3, 9, "magenta"]
+          ]
+        },
+        {
+          name: "Core Interference", ringAngles: [0, STEP, 0, -STEP], tideCycle: 26000, requiredGlyphs: 6,
+          alignmentToleranceDegrees: 4, portalHoldDuration: 4,
+          nodes: [
+            [0, 0, "cyan"], [1, 0, "magenta"], [0, 2, "magenta"], [1, 2, "cyan"],
+            [1, 4, "cyan"], [2, 4, "magenta"], [1, 6, "magenta"], [2, 6, "cyan"],
+            [2, 8, "cyan"], [3, 8, "magenta"], [2, 10, "magenta"], [3, 10, "cyan"]
           ]
         }
       ];
@@ -1133,6 +1142,7 @@
         updateCoreReadout();
 
         const config = LEVELS[levelIndex];
+        const holdDuration = config.portalHoldDuration || 3;
         const sequence = config.constellations;
         const target = sequence ? sequence[constellationIndex] : null;
         const aligned = target
@@ -1145,8 +1155,8 @@
             : 0;
           return;
         }
-        portalCharge = Math.min(3, portalCharge + dt);
-        if (portalCharge >= 3) {
+        portalCharge = Math.min(holdDuration, portalCharge + dt);
+        if (portalCharge >= holdDuration) {
           if (sequence && constellationIndex < sequence.length - 1) {
             constellationIndex++;
             portalCharge = 0;
@@ -1169,7 +1179,9 @@
       }
 
       function drawPortal(time) {
-        const required = LEVELS[levelIndex].requiredGlyphs;
+        const config = LEVELS[levelIndex];
+        const required = config.requiredGlyphs;
+        const holdDuration = config.portalHoldDuration || 3;
         const ratio = Math.min(1, litGlyphs.size / required);
         const radius = unit * (.054 + ratio * .006);
         const spin = time * (.00035 + ratio * .0017);
@@ -1231,7 +1243,7 @@
         ctx.restore();
 
         if (gameStarted && portalCharge > 0 && !portalErupting) {
-          const progress = portalCharge / 3;
+          const progress = portalCharge / holdDuration;
           ctx.save();
           ctx.beginPath();
           ctx.arc(center.x, center.y, radius + unit * .018, -Math.PI / 2, -Math.PI / 2 + TAU * progress);
