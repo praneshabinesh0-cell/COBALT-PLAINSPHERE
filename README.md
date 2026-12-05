@@ -1,4 +1,4 @@
-# Coral Planisphere
+# Cobalt Planisphere
 
 **The Atoll Current** is a browser-based puzzle game set in a deep-sea
 observatory. Rotate the ancient rings to connect living coral rails, guide
