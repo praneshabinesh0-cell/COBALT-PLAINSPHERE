@@ -1841,7 +1841,7 @@
       }
 
       function setPaused(value) {
-        if (!gameStarted || portalErupting || victoryOpen) return;
+        if (!gameStarted || paused || portalErupting || victoryOpen) return;
         paused = value;
         pauseOverlay.classList.toggle("hidden", !paused);
         const button = document.getElementById("pause-toggle");
