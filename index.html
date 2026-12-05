@@ -1860,6 +1860,7 @@
         button.textContent = paused ? "▶" : "Ⅱ";
         button.setAttribute("aria-label", paused ? "Resume game (P)" : "Pause game (P)");
         button.title = paused ? "Resume game · P" : "Pause game · P";
+        document.getElementById(paused ? "resume-game" : "pause-toggle").focus();
         if (paused && pointer.down) {
           const ring = rings[pointer.ring];
           if (pointer.pointerId !== null && canvas.hasPointerCapture(pointer.pointerId)) {
