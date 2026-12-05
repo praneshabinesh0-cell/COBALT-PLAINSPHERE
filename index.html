@@ -631,6 +631,17 @@
             [1, 4, "cyan"], [2, 4, "magenta"], [1, 6, "magenta"], [2, 6, "cyan"],
             [2, 8, "cyan"], [3, 8, "magenta"], [2, 10, "magenta"], [3, 10, "cyan"]
           ]
+        },
+        {
+          name: "Deep-Crust Overload", ringAngles: [0, STEP, -STEP, STEP], tideCycle: 30000,
+          requiredGlyphs: 6, requiredCircuitStars: 7, alignmentToleranceDegrees: 3.5,
+          phaseDurations: [4, 3, 3.5], portalHoldDuration: 4.5,
+          nodes: [
+            [0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"],
+            [0, 5, "cyan"], [1, 5, "magenta"], [1, 7, "magenta"], [2, 7, "cyan"],
+            [1, 9, "cyan"], [2, 9, "magenta"], [2, 11, "magenta"], [3, 11, "cyan"],
+            [2, 1, "cyan"], [3, 1, "magenta"]
+          ]
         }
       ];
       const LEVELS = CONFIG;
@@ -1161,7 +1172,8 @@
         const target = sequence ? sequence[constellationIndex] : null;
         const aligned = target
           ? target.every(glyph => litGlyphs.has(glyph)) && litGlyphs.size === target.length
-          : litGlyphs.size >= config.requiredGlyphs;
+          : litGlyphs.size >= config.requiredGlyphs &&
+            (!config.requiredCircuitStars || circuits.length >= config.requiredCircuitStars);
         if (!gameStarted || portalErupting) return;
         if (!aligned) {
           portalCharge = config.portalDecayRate
@@ -2192,6 +2204,11 @@
           const aligned = target.filter(glyph => litGlyphs.has(glyph)).length;
           coreLabel.textContent = "Pattern " + (constellationIndex + 1) + "/" + config.constellations.length +
             " · Stars " + aligned + "/" + target.length;
+          return;
+        }
+        if (config.requiredCircuitStars) {
+          coreLabel.textContent = "Stars · " + Math.min(activeCircuitEdges().length, config.requiredCircuitStars) +
+            "/" + config.requiredCircuitStars + " circuits · Keys " + litGlyphs.size + "/6";
           return;
         }
         coreLabel.textContent = "Stars · " + Math.min(litGlyphs.size, config.requiredGlyphs) +
