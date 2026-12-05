@@ -2077,6 +2077,12 @@
         if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       });
 
+      window.addEventListener("blur", () => {
+        if (pointer.pointerId !== null) {
+          canvas.dispatchEvent(new PointerEvent("pointercancel", { pointerId: pointer.pointerId }));
+        }
+      });
+
       canvas.addEventListener("pointerleave", () => {
         if (!pointer.down) pointer.x = pointer.y = -1000;
       });
