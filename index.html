@@ -514,8 +514,10 @@
       let lastPhaseDisplay = "";
       let nextTremorAt = Infinity;
       let nextParasiteAt = Infinity;
+      let nextOreAt = Infinity;
       let shockwaves = [];
       let parasites = [];
+      let oreShards = [];
       let degaussCooldown = 0;
       let degaussTimer = 0;
       let portalCharge = 0;
@@ -593,6 +595,8 @@
         {
           name: "Aurora Deep", ringAngles: [0, STEP, 0, STEP], tideCycle: 32000, requiredGlyphs: 5,
           alignmentToleranceDegrees: 4.5, phaseDurations: [4.5, 3.5, 3.5],
+          tremorInterval: 12, doubleShockwaves: true, oreInterval: 12, oreDamage: 10,
+          hullIntegrity: 100, hullDamage: 10, hullBonusPerPoint: 10,
           nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"], [1, 5, "cyan"], [2, 5, "magenta"], [1, 7, "magenta"], [2, 7, "cyan"], [2, 9, "cyan"], [3, 9, "magenta"]]
         }
       ];
@@ -865,10 +869,12 @@
         createEdges();
         shockwaves = [];
         parasites = [];
+        oreShards = [];
         degaussCooldown = 0;
         degaussTimer = 0;
         nextTremorAt = config.tremorInterval || Infinity;
         nextParasiteAt = config.parasiteInterval ? config.parasiteInterval + 4 : Infinity;
+        nextOreAt = config.oreInterval ? config.oreInterval : Infinity;
         moving = [];
         pendingCurrents.clear();
         undoStack = [];
@@ -1645,8 +1651,25 @@
 
       function spawnTremor() {
         shockwaves.push({ age: 0, duration: 1.8 });
+        if (LEVELS[levelIndex].doubleShockwaves) {
+          shockwaves.push({ age: -.48, duration: 1.8 });
+        }
         shake = Math.max(shake, unit * .012);
         toast("Tectonic tremor — steady the rings.");
+      }
+
+      function spawnOreShard() {
+        const angle = Math.random() * TAU;
+        const impact = polar(center.x, center.y, unit * .36, angle);
+        const direction = Math.random() < .5 ? -1 : 1;
+        const start = { x: impact.x - direction * unit * .28, y: impact.y - unit * .25 };
+        const dx = impact.x - start.x;
+        const dy = impact.y - start.y;
+        const flightDuration = .8;
+        oreShards.push({
+          start, impact, dx, dy, age: 0, warningDuration: .8, flightDuration,
+          radius: Math.max(3, unit * .012)
+        });
       }
 
       function spawnParasite() {
@@ -1673,9 +1696,24 @@
             nextParasiteAt = elapsedSeconds + config.parasiteInterval;
             spawnParasite();
           }
+          if (elapsedSeconds >= nextOreAt) {
+            nextOreAt = elapsedSeconds + config.oreInterval;
+            spawnOreShard();
+          }
         }
         shockwaves.forEach(wave => { wave.age += dt; });
         shockwaves = shockwaves.filter(wave => wave.age < wave.duration);
+        oreShards.forEach(shard => { shard.age += dt; });
+        const landedShards = oreShards.filter(shard => shard.age >= shard.warningDuration + shard.flightDuration);
+        landedShards.forEach(shard => {
+          spawnSand(shard.impact);
+          shake = Math.max(shake, unit * .01);
+          if (LEVELS[levelIndex].oreDamage) {
+            damageHull(LEVELS[levelIndex].oreDamage);
+            toast("Cobalt ore impact — hull integrity reduced.");
+          }
+        });
+        oreShards = oreShards.filter(shard => shard.age < shard.warningDuration + shard.flightDuration);
         parasites.forEach(parasite => {
           const ring = rings[parasite.ringIndex];
           parasite.angle += parasite.orbitSpeed * dt;
@@ -1702,6 +1740,7 @@
 
       function drawHazards() {
         shockwaves.forEach(wave => {
+          if (wave.age < 0) return;
           const progress = wave.age / wave.duration;
           ctx.beginPath();
           ctx.arc(center.x, center.y, unit * .48 * progress, 0, TAU);
@@ -1710,6 +1749,35 @@
           ctx.shadowColor = "#81bbff";
           ctx.shadowBlur = unit * .018;
           ctx.stroke();
+        });
+        oreShards.forEach(shard => {
+          ctx.save();
+          ctx.setLineDash([unit * .012, unit * .009]);
+          ctx.strokeStyle = "rgba(255,205,119," + (shard.age < shard.warningDuration ? .72 : .2) + ")";
+          ctx.lineWidth = Math.max(1, unit * .002);
+          ctx.beginPath();
+          ctx.moveTo(shard.start.x, shard.start.y);
+          ctx.lineTo(shard.impact.x, shard.impact.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (shard.age >= shard.warningDuration) {
+            const progress = Math.min(1, (shard.age - shard.warningDuration) / shard.flightDuration);
+            const x = shard.start.x + shard.dx * progress;
+            const y = shard.start.y + shard.dy * progress;
+            ctx.translate(x, y);
+            ctx.rotate(Math.atan2(shard.dy, shard.dx));
+            ctx.shadowColor = "#8eeeff";
+            ctx.shadowBlur = unit * .025;
+            ctx.fillStyle = "#b8efff";
+            ctx.beginPath();
+            ctx.moveTo(shard.radius * 1.8, 0);
+            ctx.lineTo(0, shard.radius * .65);
+            ctx.lineTo(-shard.radius * 1.3, 0);
+            ctx.lineTo(0, -shard.radius * .65);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
         });
         parasites.forEach(parasite => {
           const ring = rings[parasite.ringIndex];
@@ -1877,11 +1945,7 @@
         });
         playStaticCrackle();
         shake = Math.max(shake, unit * .022);
-        const config = LEVELS[levelIndex];
-        if (config.hullDamage) {
-          hullIntegrity = Math.max(0, hullIntegrity - config.hullDamage);
-          updateHullReadout();
-        }
+        damageHull(LEVELS[levelIndex].hullDamage || 0);
         pair.forEach(node => {
           node.ring = node.previous.ring;
           node.slot = node.previous.slot;
@@ -2254,11 +2318,11 @@
           "Level " + ROMAN_NUMERALS[levelIndex] + " · portal stabilized";
         document.getElementById("victory-title").textContent =
           finalLevel ? "THE REEF REMEMBERS" : "CONSTELLATION RESTORED";
+        const victoryCopy = finalLevel
+          ? "The whole reef is awake. The sky-light finds its way home."
+          : config.name + " is aligned. The next tide waits beyond.";
         document.getElementById("victory-copy").textContent =
-          finalLevel
-            ? "The whole reef is awake. The sky-light finds its way home."
-            : config.name + " is aligned. The next tide waits beyond." +
-              (config.hullBonusPerPoint ? " Hull bonus +" + hullBonus + " · score " + score + "." : "");
+          victoryCopy + (config.hullBonusPerPoint ? " Hull bonus +" + hullBonus + " · score " + score + "." : "");
         document.getElementById("next-level").textContent = finalLevel ? "Return to the reef" : "Continue";
         victoryOverlay.classList.remove("hidden");
         document.getElementById("next-level").focus();
@@ -2314,6 +2378,13 @@
 
       function updateHullReadout() {
         document.getElementById("hull-state").textContent = "Hull · " + Math.round(hullIntegrity) + "%";
+      }
+
+      function damageHull(amount) {
+        const remaining = Math.max(0, hullIntegrity - amount);
+        if (remaining === hullIntegrity) return;
+        hullIntegrity = remaining;
+        updateHullReadout();
       }
 
       function updateScoreReadout() {
