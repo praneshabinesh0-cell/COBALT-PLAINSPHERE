@@ -573,6 +573,7 @@
         },
         {
           name: "The Green Meridian", ringAngles: [0, STEP, 0], tideCycle: 28000, requiredGlyphs: 5,
+          phaseDurations: [5, 4, 3.5], harmonicWaves: true,
           nodes: [
             [0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"],
             [1, 5, "cyan"], [2, 5, "magenta"], [1, 7, "magenta"], [2, 7, "cyan"],
@@ -1710,6 +1711,25 @@
         }
       }
 
+      function drawHarmonicWaves(time) {
+        if (!LEVELS[levelIndex].harmonicWaves) return;
+        const colors = ["108,234,244", "244,194,98", "255,104,126"];
+        const duration = phaseDuration(phaseIndex);
+        const phaseProgress = 1 - phaseRemaining / duration;
+        for (let wave = 0; wave < 2; wave++) {
+          const progress = (phaseProgress + wave * .5) % 1;
+          const radius = unit * (.414 + progress * .032);
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, radius, 0, TAU);
+          ctx.lineWidth = Math.max(1, unit * .0025);
+          ctx.strokeStyle = "rgba(" + colors[phaseIndex] + "," + (.12 + (1 - progress) * .16) + ")";
+          ctx.shadowColor = "rgb(" + colors[phaseIndex] + ")";
+          ctx.shadowBlur = unit * (.006 + Math.sin(time * .002) * .002);
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+      }
+
       function pulseDegauss() {
         if (!gameStarted || paused || won) return;
         if (degaussCooldown > 0) {
@@ -1785,6 +1805,7 @@
           shake *= Math.exp(-12 * dt);
         }
         drawBezel(time);
+        drawHarmonicWaves(time);
         rings.slice().reverse().forEach(ring => ring.draw());
         drawRails(time);
         drawCircuitArcs(time);
