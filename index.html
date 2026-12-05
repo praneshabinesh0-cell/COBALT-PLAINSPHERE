@@ -494,6 +494,7 @@
       let undoStack = [];
       let audioContext = null;
       let audioMaster = null;
+      let audioResumePending = false;
       let muted = false;
       let tideTimer = 0;
       let tideCalcification = 0;
@@ -1762,7 +1763,16 @@
           audioMaster.gain.value = .2;
           audioMaster.connect(audioContext.destination);
         }
-        if (audioContext.state === "suspended") audioContext.resume();
+        if (audioContext.state === "suspended" && !audioResumePending) {
+          audioResumePending = true;
+          audioContext.resume().then(() => {
+            audioResumePending = false;
+          }).catch(error => {
+            audioResumePending = false;
+            console.warn("Unable to resume audio.", error);
+            toast("Audio could not be resumed.");
+          });
+        }
         return audioContext;
       }
 
