@@ -134,6 +134,11 @@
       font-size: 16px;
     }
 
+    .icon-button:disabled {
+      cursor: not-allowed;
+      opacity: .42;
+    }
+
     .readout-label {
       color: var(--muted);
       font-size: 9px;
@@ -405,6 +410,7 @@
           <button class="icon-button" id="undo" type="button" aria-label="Undo move (Z)" title="Undo move · Z">↶</button>
           <button class="icon-button" id="reset" type="button" aria-label="Reset puzzle (R)" title="Reset puzzle · R">⟲</button>
           <button class="icon-button" id="pause-toggle" type="button" aria-label="Pause game (P)" title="Pause game · P">Ⅱ</button>
+          <button class="icon-button" id="degauss" type="button" aria-label="Degauss pulse (D)" title="Degauss pulse · D">⌁</button>
           <button class="icon-button" id="audio-toggle" type="button" aria-label="Mute audio" title="Toggle audio">♫</button>
         </div>
       </div>
@@ -415,7 +421,7 @@
         <strong>Align opposite charges</strong> to light the keyholes. Fill the portal and hold the
         constellation for three seconds. The tide seals gates at its peak.
         <br>Drag rings or select with <strong>1–4</strong>; use <strong>← / →</strong>, Q / E,
-        <strong>Z</strong> to undo, <strong>R</strong> to reset.
+        <strong>Z</strong> to undo, <strong>R</strong> to reset, and <strong>D</strong> to degauss.
       </div>
     </footer>
   </main>
@@ -501,6 +507,12 @@
       let phaseIndex = 0;
       let phaseRemaining = 6;
       let lastPhaseDisplay = "";
+      let nextTremorAt = Infinity;
+      let nextParasiteAt = Infinity;
+      let shockwaves = [];
+      let parasites = [];
+      let degaussCooldown = 0;
+      let degaussTimer = 0;
       let portalCharge = 0;
       let portalErupting = false;
       let eruptionTimer = 0;
@@ -541,6 +553,7 @@
         {
           name: "Pearl Passage", ringAngles: [0, -STEP], tideCycle: 18000, requiredGlyphs: 4,
           alignmentToleranceDegrees: 5.5, phaseDurations: [5.5, 4, 3.5], portalDecayRate: .4,
+          tremorInterval: 12, parasiteInterval: 22, maxParasites: 1, degaussCooldown: 6,
           constellations: [[2, 3, 4, 5], [0, 1, 4, 5]],
           constellationNodes: [
             [
@@ -833,6 +846,12 @@
         );
         nodes = config.nodes.map(([ring, slot, charge]) => new Node(ring, slot, charge));
         createEdges();
+        shockwaves = [];
+        parasites = [];
+        degaussCooldown = 0;
+        degaussTimer = 0;
+        nextTremorAt = config.tremorInterval || Infinity;
+        nextParasiteAt = config.parasiteInterval ? config.parasiteInterval + 4 : Infinity;
         moving = [];
         pendingCurrents.clear();
         undoStack = [];
@@ -1605,6 +1624,110 @@
         tideCalcification = smoothstep(.18, .92, tideTimer);
       }
 
+      function spawnTremor() {
+        shockwaves.push({ age: 0, duration: 1.8 });
+        shake = Math.max(shake, unit * .012);
+        toast("Tectonic tremor — steady the rings.");
+      }
+
+      function spawnParasite() {
+        if (parasites.length >= (LEVELS[levelIndex].maxParasites || 0)) return;
+        const ringIndex = Math.floor(Math.random() * rings.length);
+        parasites.push({
+          ringIndex,
+          angle: Math.random() * TAU,
+          orbitSpeed: (Math.random() < .5 ? -1 : 1) * (.18 + Math.random() * .08)
+        });
+        toast("Magnetic parasite detected — degauss with D.");
+      }
+
+      function updateHazards(dt) {
+        if (gameStarted && !won) {
+          const config = LEVELS[levelIndex];
+          if (elapsedSeconds >= nextTremorAt) {
+            nextTremorAt += config.tremorInterval;
+            spawnTremor();
+          }
+          if (elapsedSeconds >= nextParasiteAt) {
+            nextParasiteAt = elapsedSeconds + config.parasiteInterval;
+            spawnParasite();
+          }
+        }
+        shockwaves.forEach(wave => { wave.age += dt; });
+        shockwaves = shockwaves.filter(wave => wave.age < wave.duration);
+        parasites.forEach(parasite => { parasite.angle += parasite.orbitSpeed * dt; });
+        degaussCooldown = Math.max(0, degaussCooldown - dt);
+        degaussTimer = Math.max(0, degaussTimer - dt);
+        updateDegaussButton();
+      }
+
+      function drawHazards() {
+        shockwaves.forEach(wave => {
+          const progress = wave.age / wave.duration;
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, unit * .48 * progress, 0, TAU);
+          ctx.lineWidth = Math.max(1.5, unit * .009 * (1 - progress));
+          ctx.strokeStyle = "rgba(147,204,255," + (1 - progress) * .68 + ")";
+          ctx.shadowColor = "#81bbff";
+          ctx.shadowBlur = unit * .018;
+          ctx.stroke();
+        });
+        parasites.forEach(parasite => {
+          const ring = rings[parasite.ringIndex];
+          if (!ring) return;
+          const point = polar(center.x, center.y, ring.radius, parasite.angle);
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.shadowColor = "#ff577e";
+          ctx.shadowBlur = unit * .035;
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, Math.max(4, unit * .016), 0, TAU);
+          ctx.fillStyle = "#ff526f";
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, Math.max(2, unit * .007), 0, TAU);
+          ctx.fillStyle = "#dffcff";
+          ctx.fill();
+          ctx.restore();
+        });
+        if (degaussTimer > 0) {
+          const progress = 1 - degaussTimer / .65;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, unit * (.08 + progress * .42), 0, TAU);
+          ctx.lineWidth = Math.max(2, unit * .012 * (1 - progress));
+          ctx.strokeStyle = "rgba(115,255,242," + (1 - progress) * .8 + ")";
+          ctx.shadowColor = "#63fff1";
+          ctx.shadowBlur = unit * .04;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function pulseDegauss() {
+        if (!gameStarted || paused || won) return;
+        if (degaussCooldown > 0) {
+          toast("Degauss recharging.");
+          return;
+        }
+        const config = LEVELS[levelIndex];
+        degaussCooldown = config.degaussCooldown || 6;
+        degaussTimer = .65;
+        const cleared = parasites.length;
+        parasites = [];
+        toast(cleared ? "Magnetic parasite cleared." : "Degauss pulse released.");
+      }
+
+      function updateDegaussButton() {
+        const button = document.getElementById("degauss");
+        if (!button) return;
+        const cooling = degaussCooldown > 0;
+        button.disabled = !gameStarted || paused || cooling;
+        button.textContent = cooling ? String(Math.ceil(degaussCooldown)) : "⌁";
+        button.title = cooling ? "Degauss recharging" : "Degauss pulse · D";
+      }
+
       function updateProximityWarnings(dt) {
         for (const edge of railEdges) {
           edge.warningCooldown = Math.max(0, edge.warningCooldown - dt);
@@ -1661,6 +1784,7 @@
         drawRails(time);
         drawCircuitArcs(time);
         drawTideGates(time);
+        drawHazards();
         drawPortal(time);
         nodes.forEach(node => node.draw(time));
         drawWarnings(time);
@@ -2090,6 +2214,7 @@
       });
       document.getElementById("next-level").addEventListener("click", advanceCampaign);
       document.getElementById("audio-toggle").addEventListener("click", toggleMute);
+      document.getElementById("degauss").addEventListener("click", pulseDegauss);
       document.getElementById("undo").addEventListener("click", undoMove);
       document.getElementById("pause-toggle").addEventListener("click", togglePause);
       document.getElementById("resume-game").addEventListener("click", () => setPaused(false));
@@ -2268,6 +2393,8 @@
           undoMove();
         } else if (event.key.toLowerCase() === "r") {
           resetGame();
+        } else if (event.key.toLowerCase() === "d") {
+          pulseDegauss();
         }
       });
 
@@ -2352,6 +2479,7 @@
           updatePhase(dt);
         }
         updateTide(time);
+        updateHazards(dt);
         rings.forEach(ring => {
           const wasMoving = !ring.isSettled();
           ring.update(dt);
