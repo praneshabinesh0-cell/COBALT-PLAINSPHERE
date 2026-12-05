@@ -602,6 +602,8 @@
         {
           name: "Tectonic Crust", ringAngles: [0, STEP, 0, -STEP], tideCycle: 24000, requiredGlyphs: 5,
           counterDrift: true, counterTorque: .6,
+          tremorInterval: 14, parasiteInterval: 18, maxParasites: 1, degaussCooldown: 6,
+          perimeterThreats: true, warningLeadTime: 5,
           nodes: [
             [0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"],
             [1, 5, "cyan"], [2, 5, "magenta"], [1, 7, "magenta"], [2, 7, "cyan"],
@@ -1406,6 +1408,40 @@
             ctx.stroke();
             ctx.restore();
         }
+        drawPerimeterThreatMarkers(time);
+      }
+
+      function drawPerimeterThreatMarkers(time) {
+        const config = LEVELS[levelIndex];
+        if (!config.perimeterThreats) return;
+        const threats = [
+          { at: nextTremorAt, angle: Math.PI / 2, label: "T", color: "#91d7ff" },
+          { at: nextParasiteAt, angle: Math.PI / 6, label: "P", color: "#ff7189" }
+        ];
+        threats.forEach(threat => {
+          const remaining = threat.at - elapsedSeconds;
+          if (remaining > config.warningLeadTime || remaining < 0) return;
+          const pulse = .68 + (Math.sin(time * .012) + 1) * .16;
+          const point = polar(center.x, center.y, unit * .49, threat.angle);
+          ctx.save();
+          ctx.translate(point.x, point.y);
+          ctx.globalAlpha = pulse;
+          ctx.strokeStyle = threat.color;
+          ctx.fillStyle = threat.color;
+          ctx.shadowColor = threat.color;
+          ctx.shadowBlur = unit * .018;
+          ctx.lineWidth = Math.max(1.5, unit * .003);
+          ctx.beginPath();
+          ctx.arc(0, 0, unit * .018, 0, TAU);
+          ctx.stroke();
+          ctx.font = "700 " + Math.max(8, unit * .018) + "px Trebuchet MS, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(threat.label, 0, 0);
+          ctx.font = "600 " + Math.max(7, unit * .013) + "px Trebuchet MS, sans-serif";
+          ctx.fillText(String(Math.ceil(remaining)), 0, unit * .031);
+          ctx.restore();
+        });
       }
 
       function drawBezel(time) {
