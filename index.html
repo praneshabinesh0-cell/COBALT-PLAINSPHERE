@@ -1,0 +1,2174 @@
+<!doctype html>
+<html lang="en"> <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#061b27">
+  <title>ABYSSAL — The Atoll Current</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      --ink: #e4efe8;
+      --muted: #91aaa7;
+      --gold: #d7bd85;
+      --cyan: #66f1ed;
+      --pink: #ff6eb5;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #061b27;
+    }
+
+    body { color: var(--ink); }
+
+    #game {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    .hud {
+      position: fixed;
+      z-index: 2;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: clamp(18px, 3.2vw, 42px);
+      pointer-events: none;
+    }
+
+    .topbar, .bottombar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+    }
+
+    .brand { max-width: 290px; }
+
+    .eyebrow {
+      margin: 0 0 7px;
+      color: #86c3b9;
+      font-size: 10px;
+      letter-spacing: .34em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(22px, 3vw, 34px);
+      font-weight: 500;
+      letter-spacing: .18em;
+      line-height: 1;
+    }
+
+    .subtitle {
+      margin: 10px 0 0;
+      color: #a0b7b0;
+      font-size: 11px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .readout {
+      min-width: 156px;
+      padding: 12px 15px;
+      border: 1px solid rgba(201, 218, 196, .16);
+      border-radius: 4px;
+      background: rgba(5, 23, 31, .48);
+      text-align: right;
+      backdrop-filter: blur(8px);
+    }
+
+    .level-indicator {
+      display: flex;
+      align-items: baseline;
+      justify-content: flex-end;
+      gap: 5px;
+      margin-top: 10px;
+      color: #769691;
+      font-size: 9px;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    .level-indicator strong {
+      color: #e2d29a;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .corner-controls {
+      display: flex;
+      justify-content: flex-end;
+      gap: 5px;
+      margin-top: 9px;
+      pointer-events: auto;
+    }
+
+    .icon-button {
+      width: 34px;
+      min-height: 31px;
+      padding: 0;
+      border-color: rgba(209, 222, 197, .15);
+      background: rgba(5, 23, 31, .3);
+      color: #b6c8bd;
+      font-size: 16px;
+    }
+
+    .readout-label {
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+    }
+
+    #current-state {
+      margin-top: 6px;
+      color: var(--gold);
+      font-size: 12px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .bottom-copy {
+      max-width: 360px;
+      color: #9fb6b0;
+      font-size: 11px;
+      line-height: 1.65;
+      letter-spacing: .04em;
+      text-shadow: 0 1px 9px #03151d;
+    }
+
+    .bottom-copy strong {
+      color: #d9e8dd;
+      font-weight: 500;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    button {
+      min-height: 38px;
+      padding: 0 14px;
+      border: 1px solid rgba(209, 222, 197, .25);
+      border-radius: 3px;
+      background: rgba(5, 23, 31, .68);
+      color: #dce8df;
+      font: inherit;
+      font-size: 10px;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: border-color .2s, color .2s, background .2s;
+      backdrop-filter: blur(8px);
+    }
+
+    button:hover, button:focus-visible {
+      border-color: var(--gold);
+      color: #fff3cc;
+      outline: none;
+      background: rgba(48, 62, 49, .72);
+    }
+
+    #message {
+      position: fixed;
+      z-index: 3;
+      left: 50%;
+      bottom: 14%;
+      width: max-content;
+      max-width: min(90vw, 450px);
+      padding: 10px 15px;
+      border: 1px solid rgba(160, 213, 192, .22);
+      border-radius: 2px;
+      background: rgba(4, 20, 28, .82);
+      color: #d5e9dd;
+      font-size: 11px;
+      letter-spacing: .1em;
+      text-align: center;
+      text-transform: uppercase;
+      opacity: 0;
+      transform: translate(-50%, 8px);
+      transition: opacity .25s, transform .25s;
+      pointer-events: none;
+    }
+
+    #message.visible { opacity: 1; transform: translate(-50%, 0); }
+
+    .screen-overlay {
+      position: fixed;
+      z-index: 4;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: rgba(3, 17, 26, .46);
+      backdrop-filter: blur(3px);
+      transition: opacity .65s, visibility .65s;
+    }
+
+    .screen-overlay.hidden {
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .title-card, .victory-card {
+      width: min(460px, 100%);
+      padding: clamp(30px, 6vw, 58px) 28px;
+      border: 1px solid rgba(220, 213, 171, .37);
+      background:
+        radial-gradient(ellipse at 50% 0, rgba(48, 119, 111, .24), transparent 68%),
+        rgba(5, 24, 32, .82);
+      box-shadow: 0 25px 90px rgba(0, 0, 0, .35), inset 0 0 36px rgba(107, 181, 154, .06);
+      text-align: center;
+    }
+
+    .title-card::before, .victory-card::before {
+      display: block;
+      width: 58px;
+      height: 1px;
+      margin: 0 auto 20px;
+      background: linear-gradient(90deg, transparent, #e0cc8e, transparent);
+      content: "";
+    }
+
+    .title-card h2, .victory-card h2 {
+      margin: 0;
+      color: #f0ead4;
+      font-size: clamp(25px, 6vw, 42px);
+      font-weight: 400;
+      letter-spacing: .16em;
+    }
+
+    .title-card p, .victory-card p {
+      max-width: 320px;
+      margin: 15px auto 26px;
+      color: #a9c2b9;
+      font-size: 11px;
+      letter-spacing: .12em;
+      line-height: 1.8;
+      text-transform: uppercase;
+    }
+
+    .primary-action {
+      min-width: 190px;
+      min-height: 45px;
+      border-color: rgba(232, 214, 159, .68);
+      background: rgba(116, 113, 75, .2);
+      color: #f0e2b4;
+      letter-spacing: .2em;
+    }
+
+    .level-picker {
+      display: grid;
+      gap: 8px;
+      margin: 20px auto 14px;
+      text-align: left;
+    }
+
+    .level-picker label {
+      color: #a9c2b9;
+      font-size: 9px;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    .level-picker select {
+      width: 100%;
+      min-height: 40px;
+      padding: 0 12px;
+      border: 1px solid rgba(209, 222, 197, .25);
+      border-radius: 3px;
+      background: rgba(5, 23, 31, .75);
+      color: #dce8df;
+      font: inherit;
+      font-size: 10px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .level-picker select:focus-visible {
+      border-color: var(--gold);
+      outline: 2px solid rgba(215, 189, 133, .45);
+      outline-offset: 2px;
+    }
+
+    #progress-note {
+      min-height: 1.5em;
+      margin: 10px auto 0;
+      color: #769691;
+      font-size: 9px;
+      letter-spacing: .08em;
+      line-height: 1.5;
+    }
+
+    .pause-card h2 { font-size: clamp(22px, 5vw, 34px); }
+
+    .pause-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .screen-overlay:not(.hidden) { animation: veil-in .8s ease both; }
+    #victory-overlay {
+      background: rgba(3, 17, 26, .84);
+      backdrop-filter: blur(9px);
+    }
+
+    @keyframes veil-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @media (max-width: 620px) {
+      .hud { padding: 18px; }
+      .subtitle { max-width: 190px; line-height: 1.5; }
+      .readout { min-width: 120px; padding: 10px; }
+      .bottombar { align-items: flex-end; }
+      .bottom-copy { max-width: 215px; font-size: 10px; }
+      .icon-button { width: 30px; min-height: 29px; }
+      button { min-height: 34px; padding: 0 10px; font-size: 9px; }
+      #message { bottom: 17%; }
+    }
+
+    @media (max-height: 520px) {
+      .hud { padding-top: 14px; padding-bottom: 14px; }
+      .subtitle { margin-top: 5px; }
+      .bottom-copy { max-width: 290px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" aria-label="Interactive coral planisphere. Drag a ring or use the arrow keys to rotate it."></canvas>
+
+  <main class="hud" aria-label="Game controls and status">
+    <header class="topbar">
+      <div class="brand">
+        <p class="eyebrow">Abyssal observatory · 01</p>
+        <h1>THE ATOLL CURRENT</h1>
+        <p class="subtitle">Turn the planisphere. Guide the living light.</p>
+      </div>
+      <div class="readout" aria-live="polite">
+        <div class="readout-label">Selected ring</div>
+        <div id="current-state">Middle · idle</div>
+        <div id="core-state" class="readout-label" style="margin-top:8px">Glyphs · 0/2 aligned</div>
+        <div id="move-count" class="readout-label" style="margin-top:6px">Moves · 0</div>
+        <div id="level-time" class="readout-label" style="margin-top:6px">Time · 00:00</div>
+        <div class="level-indicator"><span>Level</span><strong id="level-number">I</strong><span>/ V</span></div>
+        <div class="corner-controls" aria-label="Puzzle controls">
+          <button class="icon-button" id="undo" type="button" aria-label="Undo move (Z)" title="Undo move · Z">↶</button>
+          <button class="icon-button" id="reset" type="button" aria-label="Reset puzzle (R)" title="Reset puzzle · R">⟲</button>
+          <button class="icon-button" id="pause-toggle" type="button" aria-label="Pause game (P)" title="Pause game · P">Ⅱ</button>
+          <button class="icon-button" id="audio-toggle" type="button" aria-label="Mute audio" title="Toggle audio">♫</button>
+        </div>
+      </div>
+    </header>
+
+    <footer class="bottombar">
+      <div class="bottom-copy">
+        <strong>Align opposite charges</strong> to light the keyholes. Fill the portal and hold the
+        constellation for three seconds. The tide seals gates at its peak.
+        <br>Drag rings or select with <strong>1–4</strong>; use <strong>← / →</strong>, Q / E,
+        <strong>Z</strong> to undo, <strong>R</strong> to reset.
+      </div>
+    </footer>
+  </main>
+  <div id="message" role="status" aria-live="polite"></div>
+  <section id="title-overlay" class="screen-overlay" aria-label="Game title">
+    <div class="title-card">
+      <p class="eyebrow">A living map beneath the waves</p>
+      <h2>CORAL<br>PLANISPHERE</h2>
+      <p>Turn the ancient rings. Trace the constellations. Awaken the reef.</p>
+      <div class="level-picker">
+        <label for="level-select">Choose an unlocked tide</label>
+        <select id="level-select"></select>
+      </div>
+      <button id="start-game" class="primary-action" type="button">Awaken Reef</button>
+      <p id="progress-note" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+  <section id="victory-overlay" class="screen-overlay hidden" aria-live="polite">
+    <div class="victory-card">
+      <p class="eyebrow" id="victory-eyebrow">Portal stabilized</p>
+      <h2 id="victory-title">THE REEF REMEMBERS</h2>
+      <p id="victory-copy">The sky-light finds its way home.</p>
+      <button id="next-level" class="primary-action" type="button">Continue</button>
+    </div>
+  </section>
+  <section id="pause-overlay" class="screen-overlay hidden" aria-label="Game paused" aria-live="polite">
+    <div class="title-card pause-card">
+      <p class="eyebrow">The current is still</p>
+      <h2>REEF AT REST</h2>
+      <p>Your puzzle and the tide are paused.</p>
+      <div class="pause-actions">
+        <button id="resume-game" class="primary-action" type="button">Resume Current</button>
+        <button id="restart-paused" type="button">Restart Puzzle</button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const stateLabel = document.getElementById("current-state");
+      const coreLabel = document.getElementById("core-state");
+      const message = document.getElementById("message");
+      const TAU = Math.PI * 2;
+      const STEP = Math.PI / 6;
+      const COLORS = {
+        cyan: { core: "#9afff2", glow: "#35f1ee", dark: "#117e8a" },
+        magenta: { core: "#ffd1e7", glow: "#ff58a6", dark: "#a72867" },
+        pearl: { core: "#fff5d5", glow: "#eaf7ff", dark: "#b9d8da" }
+      };
+      const ROMAN_NUMERALS = ["I", "II", "III", "IV", "V"];
+      const PROGRESS_KEY = "coralPlanisphere.progress";
+
+      let width = 0;
+      let height = 0;
+      let pixelRatio = 1;
+      let center = { x: 0, y: 0 };
+      let unit = 0;
+      let lastTime = 0;
+      let selectedRing = 1;
+      let hoveredRing = -1;
+      let pointer = { x: -1000, y: -1000, down: false, lastAngle: 0, startAngle: 0, ring: -1 };
+      let shake = 0;
+      let toastTimer = 0;
+      let won = false;
+      let levelIndex = 0;
+      let highestUnlockedLevel = 0;
+      let gameStarted = false;
+      let paused = false;
+      let moveCount = 0;
+      let elapsedSeconds = 0;
+      let portalCharge = 0;
+      let portalErupting = false;
+      let eruptionTimer = 0;
+      let eruptionProgress = 0;
+      let victoryOpen = false;
+      let litGlyphs = new Set();
+      let previousCircuits = new Set();
+      let undoStack = [];
+      let audioContext = null;
+      let audioMaster = null;
+      let muted = false;
+      let tideTimer = 0;
+      let tideCalcification = 0;
+      let tideStartTime = 0;
+      let constellationCanvas = document.createElement("canvas");
+      let constellationCtx = constellationCanvas.getContext("2d");
+      let revealCanvas = document.createElement("canvas");
+      let revealCtx = revealCanvas.getContext("2d");
+      let nodes = [];
+      let particles = [];
+      let moving = [];
+      let pendingCurrents = new Set();
+      let railEdges = [];
+      let rings = [];
+      const titleOverlay = document.getElementById("title-overlay");
+      const victoryOverlay = document.getElementById("victory-overlay");
+      const pauseOverlay = document.getElementById("pause-overlay");
+      const levelLabel = document.getElementById("level-number");
+      const LEVELS = [
+        {
+          name: "Pelagic Primer", ringAngles: [0, STEP], tideCycle: 24000, requiredGlyphs: 2,
+          nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 5, "magenta"], [1, 5, "cyan"]]
+        },
+        {
+          name: "Pearl Passage", ringAngles: [0, -STEP], tideCycle: 18000, requiredGlyphs: 2,
+          nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 5, "magenta"], [1, 5, "cyan"], [0, 9, "pearl"]]
+        },
+        {
+          name: "The Green Meridian", ringAngles: [0, STEP, 0], tideCycle: 28000, requiredGlyphs: 3,
+          nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 5, "magenta"], [1, 5, "cyan"], [1, 9, "cyan"], [2, 9, "magenta"]]
+        },
+        {
+          name: "Limestone Choir", ringAngles: [0, STEP, 0], tideCycle: 16000, requiredGlyphs: 3,
+          nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"], [1, 5, "cyan"], [2, 5, "magenta"], [0, 9, "cyan"], [1, 9, "pearl"], [2, 9, "cyan"], [2, 11, "pearl"]]
+        },
+        {
+          name: "Aurora Deep", ringAngles: [0, STEP, 0, STEP], tideCycle: 32000, requiredGlyphs: 5,
+          nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"], [1, 5, "cyan"], [2, 5, "magenta"], [1, 7, "magenta"], [2, 7, "cyan"], [2, 9, "cyan"], [3, 9, "magenta"]]
+        }
+      ];
+
+      class Ring {
+        constructor(index, radiusFactor, widthFactor, angle, name) {
+          this.index = index;
+          this.radiusFactor = radiusFactor;
+          this.widthFactor = widthFactor;
+          this.angle = angle;
+          this.target = angle;
+          this.velocity = 0;
+          this.name = name;
+          this.dragging = false;
+          this.radius = 0;
+          this.bandWidth = 0;
+        }
+
+        update(dt) {
+          this.radius = unit * this.radiusFactor;
+          this.bandWidth = unit * this.widthFactor;
+          const difference = this.target - this.angle;
+          this.velocity += difference * 42 * dt;
+          this.velocity *= Math.exp(-9 * dt);
+          this.angle += this.velocity * dt;
+
+          if (!this.dragging && Math.abs(difference) < 0.0007 && Math.abs(this.velocity) < 0.003) {
+            this.angle = this.target;
+            this.velocity = 0;
+          }
+        }
+
+        isSettled() {
+          return !this.dragging && Math.abs(this.target - this.angle) < 0.001 && Math.abs(this.velocity) < 0.01;
+        }
+
+        rotate(steps) {
+          this.target += steps * STEP;
+          this.velocity += steps * STEP * 1.2;
+          this.dragging = false;
+          updateReadout();
+        }
+
+        draw() {
+          const radius = this.radius;
+          const half = this.bandWidth / 2;
+          const outer = radius + half;
+          const inner = radius - half;
+          const gradient = ctx.createRadialGradient(center.x, center.y, inner, center.x, center.y, outer);
+          gradient.addColorStop(0, "#36433c");
+          gradient.addColorStop(.15, "#77816d");
+          gradient.addColorStop(.38, "#a29a7a");
+          gradient.addColorStop(.64, "#777963");
+          gradient.addColorStop(.86, "#4e594d");
+          gradient.addColorStop(1, "#222f2c");
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, outer, 0, TAU);
+          ctx.arc(center.x, center.y, inner, TAU, 0, true);
+          ctx.closePath();
+          ctx.fillStyle = gradient;
+          ctx.fill();
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, outer - 1, 0, TAU);
+          ctx.arc(center.x, center.y, inner + 1, TAU, 0, true);
+          ctx.clip("evenodd");
+          const textureCount = Math.max(50, Math.round(outer * .38));
+          for (let i = 0; i < textureCount; i++) {
+            const a = i * 2.399963 + this.index * 1.7;
+            const r = inner + (outer - inner) * (0.12 + ((i * 37) % 83) / 100);
+            const p = polar(center.x, center.y, r, a + this.angle * .08);
+            const size = 0.45 + (i % 3) * .35;
+            ctx.fillStyle = i % 2 ? "rgba(231,218,170,.11)" : "rgba(20,35,34,.16)";
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, size * 1.8, size, a, 0, TAU);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          ctx.lineWidth = Math.max(1, unit * .004);
+          ctx.strokeStyle = "rgba(224,215,173,.76)";
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, outer - ctx.lineWidth / 2, 0, TAU);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(23,35,32,.92)";
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, inner + ctx.lineWidth / 2, 0, TAU);
+          ctx.stroke();
+          ctx.lineWidth = Math.max(1, unit * .0014);
+          ctx.strokeStyle = "rgba(239,227,183,.36)";
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, outer - unit * .009, 0, TAU);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(20,34,32,.52)";
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, inner + unit * .008, 0, TAU);
+          ctx.stroke();
+
+          this.drawEngraving(inner, outer);
+          this.drawSlots(radius);
+          if (this.index === selectedRing) {
+            ctx.beginPath();
+            ctx.arc(center.x, center.y, outer + unit * .006, 0, TAU);
+            ctx.lineWidth = Math.max(1, unit * .002);
+            ctx.strokeStyle = "rgba(114,231,214,.34)";
+            ctx.stroke();
+          }
+        }
+
+        drawEngraving(inner, outer) {
+          ctx.save();
+          ctx.translate(center.x, center.y);
+          ctx.rotate(this.angle);
+          for (let i = 0; i < 48; i++) {
+            const a = i * TAU / 48;
+            const long = i % 4 === 0;
+            const r1 = inner + this.bandWidth * .19;
+            const r2 = outer - this.bandWidth * (long ? .18 : .32);
+            const p1 = polar(0, 0, r1, a);
+            const p2 = polar(0, 0, r2, a);
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.lineWidth = long ? 1.1 : .65;
+            ctx.strokeStyle = long ? "rgba(35,47,40,.66)" : "rgba(231,220,181,.25)";
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        drawSlots(radius) {
+          const socketR = Math.max(3, unit * .013);
+          for (let i = 0; i < 12; i++) {
+            const angle = this.angle + i * STEP;
+            const p = polar(center.x, center.y, radius, angle);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, socketR * 1.18, 0, TAU);
+            ctx.fillStyle = "rgba(26,35,32,.86)";
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, socketR * .83, 0, TAU);
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = "rgba(221,210,171,.68)";
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, socketR * .48, 0, TAU);
+            ctx.fillStyle = "rgba(7,22,25,.82)";
+            ctx.fill();
+          }
+        }
+      }
+
+      class Node {
+        constructor(ringIndex, slotIndex, charge) {
+          this.ring = ringIndex;
+          this.slot = slotIndex;
+          this.charge = charge;
+          this.from = null;
+          this.to = null;
+          this.edge = null;
+          this.progress = 0;
+          this.progressVelocity = 0;
+          this.returning = false;
+          this.previous = { ring: ringIndex, slot: slotIndex };
+        }
+
+        draw(time) {
+          const color = COLORS[this.charge];
+          const base = slotPosition(this.ring, this.slot);
+          let point = base;
+          if (this.from && this.to) {
+            point = railPoint(this.edge, this.progress);
+          }
+          if (portalErupting) point = { x: point.x, y: point.y - height * .64 * eruptionProgress };
+          const pulse = .8 + Math.sin(time * .004 + this.slot * .8) * .15;
+          const radius = Math.max(4, unit * (this.charge === "pearl" ? .02 : .018));
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = portalErupting ? 1 - eruptionProgress : 1;
+          ctx.shadowColor = color.glow;
+          ctx.shadowBlur = unit * .07 * pulse;
+          const glow = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, radius * 2.7);
+          glow.addColorStop(0, color.core);
+          glow.addColorStop(.28, color.glow);
+          glow.addColorStop(1, "rgba(20,90,100,0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, radius * 2.8, 0, TAU);
+          ctx.fill();
+          ctx.shadowBlur = unit * .035;
+          ctx.fillStyle = color.core;
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, radius * (this.charge === "pearl" ? .76 : .62), 0, TAU);
+          ctx.fill();
+          if (this.charge === "pearl") {
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, radius * 1.12, 0, TAU);
+            ctx.lineWidth = Math.max(1, unit * .002);
+            ctx.strokeStyle = "rgba(255,244,208,.88)";
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, radius * .33, 0, TAU);
+            ctx.fillStyle = "rgba(111,157,164,.8)";
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      function polar(x, y, radius, angle) {
+        return { x: x + Math.cos(angle) * radius, y: y + Math.sin(angle) * radius };
+      }
+
+      function normalizeAngle(angle) {
+        return ((angle % TAU) + TAU) % TAU;
+      }
+
+      function shortestAngle(a, b) {
+        return Math.atan2(Math.sin(a - b), Math.cos(a - b));
+      }
+
+      function smoothstep(start, end, value) {
+        const t = Math.max(0, Math.min(1, (value - start) / (end - start)));
+        return t * t * (3 - 2 * t);
+      }
+
+      function lerp(start, end, amount) {
+        return start + (end - start) * amount;
+      }
+
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(width * pixelRatio);
+        canvas.height = Math.round(height * pixelRatio);
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        center = { x: width / 2, y: height / 2 };
+        unit = Math.min(width, height) * .47;
+        [constellationCanvas, revealCanvas].forEach(layer => {
+          layer.width = Math.round(width * pixelRatio);
+          layer.height = Math.round(height * pixelRatio);
+        });
+        constellationCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        revealCtx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        drawConstellationMap();
+        if (rings.length) rings.forEach(ring => ring.update(0));
+      }
+
+      function loadLevel(index) {
+        levelIndex = index;
+        const config = LEVELS[levelIndex];
+        const count = config.ringAngles.length;
+        const outerRadius = .36;
+        const radialGap = .2 / (count - 1);
+        const bandWidth = Math.min(.072, radialGap * .72);
+        const names = count === 2 ? ["Outer", "Inner"] : count === 3 ? ["Outer", "Middle", "Inner"] : ["Outer", "Middle", "Inner", "Core"];
+        rings = config.ringAngles.map((angle, ringIndex) =>
+          new Ring(ringIndex, outerRadius - radialGap * ringIndex, bandWidth, angle, names[ringIndex])
+        );
+        nodes = config.nodes.map(([ring, slot, charge]) => new Node(ring, slot, charge));
+        createEdges();
+        moving = [];
+        pendingCurrents.clear();
+        undoStack = [];
+        particles = [];
+        shake = 0;
+        litGlyphs = new Set();
+        previousCircuits = new Set();
+        portalCharge = 0;
+        portalErupting = false;
+        eruptionTimer = 0;
+        victoryOpen = false;
+        won = false;
+        tideStartTime = performance.now();
+        selectedRing = Math.min(1, rings.length - 1);
+        levelLabel.textContent = ROMAN_NUMERALS[levelIndex];
+        message.classList.remove("visible");
+        stateLabel.textContent = rings[selectedRing].name + " · " +
+          Math.round(normalizeAngle(rings[selectedRing].angle) * 180 / Math.PI) + "°";
+        moveCount = 0;
+        updateMoveCount();
+        elapsedSeconds = 0;
+        updateLevelTimer();
+        updateCoreReadout();
+        if (width && height) rings.forEach(ring => ring.update(0));
+      }
+
+      function populateLevelSelect() {
+        const select = document.getElementById("level-select");
+        select.replaceChildren();
+        LEVELS.forEach((level, index) => {
+          const option = document.createElement("option");
+          option.value = String(index);
+          option.textContent = ROMAN_NUMERALS[index] + " · " + level.name;
+          option.disabled = index > highestUnlockedLevel;
+          select.append(option);
+        });
+        select.value = String(highestUnlockedLevel);
+        document.getElementById("start-game").textContent =
+          highestUnlockedLevel > 0 ? "Continue Journey" : "Awaken Reef";
+      }
+
+      function loadProgress() {
+        const note = document.getElementById("progress-note");
+        try {
+          const stored = window.localStorage.getItem(PROGRESS_KEY);
+          if (stored) {
+            const progress = JSON.parse(stored);
+            if (progress && Number.isInteger(progress.highestUnlockedLevel)) {
+              highestUnlockedLevel = Math.max(0, Math.min(LEVELS.length - 1, progress.highestUnlockedLevel));
+            }
+            if (progress && typeof progress.muted === "boolean") muted = progress.muted;
+          }
+          note.textContent = "Unlocked tides are saved in this browser.";
+        } catch (error) {
+          console.warn("Unable to load campaign progress.", error);
+          note.textContent = "Browser storage is unavailable; unlocked tides may not persist.";
+        }
+        updateMuteButton();
+        populateLevelSelect();
+      }
+
+      function saveProgress() {
+        try {
+          window.localStorage.setItem(PROGRESS_KEY, JSON.stringify({ highestUnlockedLevel, muted }));
+          document.getElementById("progress-note").textContent = "Unlocked tides are saved in this browser.";
+        } catch (error) {
+          console.warn("Unable to save campaign progress.", error);
+          document.getElementById("progress-note").textContent =
+            "Browser storage is unavailable; unlocked tides may not persist.";
+        }
+      }
+
+      function slotPosition(ringIndex, slotIndex) {
+        const ring = rings[ringIndex];
+        return polar(center.x, center.y, ring.radius, ring.angle + slotIndex * STEP);
+      }
+
+      function createEdges() {
+        railEdges = [];
+        const gateBand = rings.length - 2;
+        for (let band = 0; band < rings.length - 1; band++) {
+          for (let slot = 0; slot < 12; slot++) {
+            railEdges.push({
+              id: "r" + band + "-" + slot,
+              a: [band, slot],
+              b: [band + 1, slot],
+              band,
+              slot,
+              bend: slot % 2 ? 1 : -1,
+              collisionLatched: false,
+              warningCooldown: 0,
+              gate: band === gateBand && slot % 3 === 0
+            });
+          }
+        }
+      }
+
+      function edgeWorld(edge) {
+        const a = slotPosition(edge.a[0], edge.a[1]);
+        const b = slotPosition(edge.b[0], edge.b[1]);
+        const middleRadius = (rings[edge.a[0]].radius + rings[edge.b[0]].radius) / 2;
+        const angleA = Math.atan2(a.y - center.y, a.x - center.x);
+        const angleB = Math.atan2(b.y - center.y, b.x - center.x);
+        const midAngle = angleA + shortestAngle(angleB, angleA) * .5;
+        const control = polar(center.x, center.y, middleRadius, midAngle + edge.bend * .09);
+        return { a, b, control };
+      }
+
+      function railPoint(edge, t) {
+        const world = edgeWorld(edge);
+        const first = {
+          x: lerp(world.a.x, world.control.x, t),
+          y: lerp(world.a.y, world.control.y, t)
+        };
+        const second = {
+          x: lerp(world.control.x, world.b.x, t),
+          y: lerp(world.control.y, world.b.y, t)
+        };
+        return {
+          x: lerp(first.x, second.x, t),
+          y: lerp(first.y, second.y, t)
+        };
+      }
+
+      function angularAlignment(edge) {
+        const a = rings[edge.a[0]].angle + edge.a[1] * STEP;
+        const b = rings[edge.b[0]].angle + edge.b[1] * STEP;
+        return Math.abs(shortestAngle(a, b));
+      }
+
+      function edgeIsActive(edge) {
+        return angularAlignment(edge) < STEP * .19 && !isGateClosed(edge);
+      }
+
+      function isGateClosed(edge) {
+        return edge.gate && tideCalcification >= .92;
+      }
+
+      function drawRails(time) {
+        for (const edge of railEdges) {
+          const world = edgeWorld(edge);
+          const active = edgeIsActive(edge);
+          if (!active) edge.collisionLatched = false;
+          ctx.beginPath();
+          ctx.moveTo(world.a.x, world.a.y);
+          ctx.quadraticCurveTo(world.control.x, world.control.y, world.b.x, world.b.y);
+          ctx.lineCap = "round";
+          ctx.lineWidth = Math.max(1.4, unit * (active ? .008 : .004));
+          ctx.strokeStyle = active ? "rgba(87,234,217,.78)" : "rgba(95,150,129,.28)";
+          ctx.shadowColor = active ? "#55f0dd" : "transparent";
+          ctx.shadowBlur = active ? unit * (.025 + .008 * Math.sin(time * .004 + edge.band)) : 0;
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          if (active) {
+            const p = railPoint(edge, (time * .00012 + edge.band * .31 + edge.slot * .07) % 1);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, Math.max(1, unit * .004), 0, TAU);
+            ctx.fillStyle = "rgba(194,255,225,.86)";
+            ctx.fill();
+          }
+        }
+      }
+
+      function drawConstellationMap() {
+        constellationCtx.clearRect(0, 0, width, height);
+        const radius = unit * .455;
+        const stars = Array.from({ length: 6 }, (_, index) =>
+            polar(center.x, center.y, radius, index * TAU / 6 - Math.PI / 2)
+        );
+        constellationCtx.save();
+        constellationCtx.strokeStyle = "rgba(157,232,218,.9)";
+        constellationCtx.lineWidth = Math.max(1, unit * .002);
+        constellationCtx.shadowColor = "#9effee";
+        constellationCtx.shadowBlur = unit * .012;
+        constellationCtx.beginPath();
+        [0, 2, 1, 4, 3, 5, 0].forEach((index, step) => {
+            const point = stars[index];
+            if (step === 0) constellationCtx.moveTo(point.x, point.y);
+            else constellationCtx.lineTo(point.x, point.y);
+        });
+        constellationCtx.stroke();
+        constellationCtx.shadowBlur = unit * .008;
+        stars.forEach((point, index) => {
+            const innerStar = polar(center.x, center.y, unit * .235, index * TAU / 6 - Math.PI / 2);
+            constellationCtx.beginPath();
+            constellationCtx.moveTo(point.x, point.y);
+            constellationCtx.lineTo(innerStar.x, innerStar.y);
+            constellationCtx.stroke();
+            constellationCtx.beginPath();
+            constellationCtx.arc(innerStar.x, innerStar.y, Math.max(1, unit * .0035), 0, TAU);
+            constellationCtx.fillStyle = "rgba(176,255,237,.9)";
+            constellationCtx.fill();
+        });
+        stars.forEach((point, index) => {
+            constellationCtx.beginPath();
+            constellationCtx.arc(point.x, point.y, Math.max(1.5, unit * .005), 0, TAU);
+            constellationCtx.fillStyle = index % 2 ? "#affff0" : "#f8eab9";
+            constellationCtx.fill();
+        });
+        constellationCtx.restore();
+      }
+
+      function activeCircuitEdges() {
+        return railEdges.filter(edge => {
+            if (!edgeIsActive(edge)) return false;
+            const pair = nodesOnEdge(edge);
+            return pair.length === 2 && pair[0].charge !== pair[1].charge;
+        });
+      }
+
+      function updateGlyphsAndPortal(dt) {
+        const circuits = activeCircuitEdges();
+        const nextCircuits = new Set(circuits.map(edge => edge.id));
+        if (gameStarted && !portalErupting && circuits.some(edge => !previousCircuits.has(edge.id))) {
+          playChime();
+        }
+        previousCircuits = nextCircuits;
+
+        const nextGlyphs = new Set();
+        for (const edge of circuits) {
+          const world = edgeWorld(edge);
+          const angleA = Math.atan2(world.a.y - center.y, world.a.x - center.x);
+          const angleB = Math.atan2(world.b.y - center.y, world.b.x - center.x);
+          const railAngle = normalizeAngle(angleA + shortestAngle(angleB, angleA) * .5);
+          for (let glyph = 0; glyph < 6; glyph++) {
+            const glyphAngle = glyph * TAU / 6 - Math.PI / 2;
+            if (Math.abs(shortestAngle(railAngle, glyphAngle)) < STEP * .24) nextGlyphs.add(glyph);
+          }
+        }
+        litGlyphs = nextGlyphs;
+        updateCoreReadout();
+
+        const required = LEVELS[levelIndex].requiredGlyphs;
+        if (!gameStarted || portalErupting || litGlyphs.size < required) {
+          portalCharge = 0;
+          return;
+        }
+        portalCharge = Math.min(3, portalCharge + dt);
+        if (portalCharge >= 3) beginPortalEruption();
+      }
+
+      function drawPortal(time) {
+        const required = LEVELS[levelIndex].requiredGlyphs;
+        const ratio = Math.min(1, litGlyphs.size / required);
+        const radius = unit * (.054 + ratio * .006);
+        const spin = time * (.00035 + ratio * .0017);
+
+        if (portalErupting) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          const beamWidth = unit * (.018 + eruptionProgress * .12);
+          const beam = ctx.createLinearGradient(center.x, 0, center.x, center.y);
+          beam.addColorStop(0, "rgba(132,255,225,0)");
+          beam.addColorStop(.52, "rgba(157,255,235," + (.12 + eruptionProgress * .2) + ")");
+          beam.addColorStop(1, "rgba(255,255,224,.9)");
+          ctx.fillStyle = beam;
+          ctx.shadowColor = "#b5fff0";
+          ctx.shadowBlur = unit * .08;
+          ctx.beginPath();
+          ctx.moveTo(center.x - beamWidth * .42, center.y);
+          ctx.lineTo(center.x - beamWidth, 0);
+          ctx.lineTo(center.x + beamWidth, 0);
+          ctx.lineTo(center.x + beamWidth * .42, center.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        const vortex = ctx.createRadialGradient(center.x, center.y, radius * .08, center.x, center.y, radius);
+        const core = "rgba(" + Math.round(72 + ratio * 79) + "," + Math.round(91 + ratio * 164) + "," + Math.round(177 + ratio * 40) + ",.88)";
+        const middle = "rgba(" + Math.round(45 + ratio * 2) + "," + Math.round(53 + ratio * 132) + "," + Math.round(137 + ratio * 6) + ",.62)";
+        const outer = "rgba(" + Math.round(13 + ratio * 4) + "," + Math.round(25 + ratio * 67) + "," + Math.round(79 + ratio * 8) + ",.46)";
+        vortex.addColorStop(0, core);
+        vortex.addColorStop(.35, middle);
+        vortex.addColorStop(.78, outer);
+        vortex.addColorStop(1, "rgba(2,14,34,.08)");
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = vortex;
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, radius, 0, TAU);
+        ctx.fill();
+        ctx.translate(center.x, center.y);
+        ctx.rotate(spin);
+        for (let arm = 0; arm < 3; arm++) {
+          ctx.beginPath();
+          for (let pointIndex = 0; pointIndex <= 55; pointIndex++) {
+            const t = pointIndex / 55;
+            const r = radius * (.08 + t * .84);
+            const angle = t * TAU * 1.65 + arm * TAU / 3;
+            const x = Math.cos(angle) * r;
+            const y = Math.sin(angle) * r;
+            if (pointIndex === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.lineWidth = Math.max(1, unit * .0025);
+          ctx.strokeStyle = "rgba(" + Math.round(145 + ratio * 28) + "," + Math.round(198 + ratio * 57) + "," + Math.round(255 - ratio * 37) + "," + (arm === 1 ? ".76" : ".55") + ")";
+          ctx.shadowColor = ratio > .5 ? "#61ffc3" : "#8295ff";
+          ctx.shadowBlur = unit * (.018 + ratio * .018);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        if (gameStarted && portalCharge > 0 && !portalErupting) {
+          const progress = portalCharge / 3;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, radius + unit * .018, -Math.PI / 2, -Math.PI / 2 + TAU * progress);
+          ctx.lineWidth = Math.max(2, unit * .006);
+          ctx.lineCap = "round";
+          ctx.strokeStyle = "#ffe6a3";
+          ctx.shadowColor = "#ffd46f";
+          ctx.shadowBlur = unit * .035;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawCircuitArcs(time) {
+        const circuits = activeCircuitEdges();
+        if (!circuits.length) return;
+        for (const edge of circuits) {
+            const world = edgeWorld(edge);
+            const pulse = .8 + Math.sin(time * .012 + edge.band) * .2;
+            const arc = ctx.createLinearGradient(world.a.x, world.a.y, world.b.x, world.b.y);
+            arc.addColorStop(0, "#56f7ff");
+            arc.addColorStop(.5, "#f7ffff");
+            arc.addColorStop(1, "#ff6ac0");
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(world.a.x, world.a.y);
+            ctx.quadraticCurveTo(world.control.x, world.control.y, world.b.x, world.b.y);
+            ctx.strokeStyle = arc;
+            ctx.lineWidth = unit * .012 * pulse;
+            ctx.shadowColor = "#9bfff1";
+            ctx.shadowBlur = unit * .065;
+            ctx.stroke();
+            ctx.lineWidth = Math.max(1.5, unit * .004);
+            ctx.shadowBlur = unit * .025;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        revealCtx.clearRect(0, 0, width, height);
+        revealCtx.globalCompositeOperation = "source-over";
+        revealCtx.drawImage(constellationCanvas, 0, 0, width, height);
+        revealCtx.globalCompositeOperation = "destination-in";
+        for (const edge of circuits) {
+            const world = edgeWorld(edge);
+            revealCtx.beginPath();
+            revealCtx.moveTo(world.a.x, world.a.y);
+            revealCtx.quadraticCurveTo(world.control.x, world.control.y, world.b.x, world.b.y);
+            revealCtx.lineCap = "round";
+            revealCtx.lineWidth = unit * .04;
+            revealCtx.strokeStyle = "#fff";
+            revealCtx.stroke();
+        }
+        revealCtx.globalCompositeOperation = "source-over";
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = .72;
+        ctx.drawImage(revealCanvas, 0, 0, width, height);
+        ctx.restore();
+      }
+
+      function edgeMidpoint(edge) {
+        return railPoint(edge, .5);
+      }
+
+      function drawTideGates(time) {
+        for (const edge of railEdges) {
+            if (!edge.gate) continue;
+            const point = edgeMidpoint(edge);
+            const before = railPoint(edge, .46);
+            const after = railPoint(edge, .54);
+            const tangent = Math.atan2(after.y - before.y, after.x - before.x);
+            const size = Math.max(5, unit * .019);
+            const calc = tideCalcification;
+            ctx.save();
+            ctx.translate(point.x, point.y);
+            ctx.rotate(tangent);
+            ctx.shadowColor = calc > .05 ? "#eaffff" : "#5cfff0";
+            ctx.shadowBlur = unit * (.018 + calc * .022);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, size * 1.65, size * .82, 0, 0, TAU);
+            ctx.fillStyle = "rgba(69,240,225," + (.26 + (1 - calc) * .38) + ")";
+            ctx.fill();
+            ctx.lineWidth = Math.max(1, unit * .002);
+            ctx.strokeStyle = "rgba(191,255,244,.8)";
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            if (calc > 0) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.ellipse(0, 0, size * 1.5, size * .72, 0, 0, TAU);
+              ctx.clip();
+              ctx.fillStyle = "rgba(244,251,239," + (.18 + calc * .78) + ")";
+              ctx.fillRect(-size * 1.5, -size, size * 3 * calc, size * 2);
+              for (let speck = 0; speck < 9; speck++) {
+                const sx = -size * 1.35 + ((speck * 29) % 80) / 80 * size * 3 * calc;
+                const sy = ((speck * 43) % 70) / 70 * size * 1.2 - size * .6;
+                ctx.beginPath();
+                ctx.arc(sx, sy, size * (.08 + (speck % 3) * .035), 0, TAU);
+                ctx.fillStyle = "rgba(255,255,245," + (.35 + calc * .6) + ")";
+                ctx.fill();
+              }
+              ctx.restore();
+            }
+            ctx.restore();
+            if (isGateClosed(edge)) {
+              ctx.beginPath();
+              ctx.arc(point.x, point.y, size * 1.95, 0, TAU);
+              ctx.strokeStyle = "rgba(255,246,214,.9)";
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+            }
+        }
+      }
+
+      function drawTideGauge() {
+        const radius = unit * .455 + unit * .035;
+        const start = -2.72;
+        const span = .78;
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, radius, start, start + span);
+        ctx.lineWidth = Math.max(5, unit * .013);
+        ctx.strokeStyle = "rgba(13,37,39,.88)";
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, radius, start, start + span);
+        ctx.lineWidth = Math.max(2, unit * .006);
+        ctx.strokeStyle = "rgba(80,224,210,.48)";
+        ctx.stroke();
+        if (tideCalcification > 0) {
+            ctx.beginPath();
+            ctx.arc(center.x, center.y, radius, start, start + span * tideCalcification);
+            ctx.lineWidth = Math.max(3, unit * .009);
+            ctx.strokeStyle = "rgba(242,248,225,.92)";
+            ctx.shadowColor = "#ecfff4";
+            ctx.shadowBlur = unit * .014;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            for (let i = 0; i < 24; i++) {
+              const progress = (i + .5) / 24;
+              if (progress > tideCalcification) break;
+              const p = polar(center.x, center.y, radius, start + span * progress);
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, 1 + (i % 3) * .45, 0, TAU);
+              ctx.fillStyle = "rgba(255,255,239,.86)";
+              ctx.fill();
+            }
+        }
+        const label = polar(center.x, center.y, radius + unit * .03, start + span * .12);
+        ctx.font = "600 " + Math.max(8, unit * .018) + "px Trebuchet MS, sans-serif";
+        ctx.letterSpacing = "2px";
+        ctx.fillStyle = "rgba(211,236,222,.78)";
+        ctx.fillText("TIDE", label.x - unit * .012, label.y);
+        ctx.restore();
+      }
+
+      function drawWarnings(time) {
+        for (const edge of railEdges) {
+            if (!edge.warning) continue;
+            const point = edgeMidpoint(edge);
+            const pulse = .75 + (Math.sin(time * .035) + 1) * .3;
+            const radius = unit * (.018 + pulse * .008);
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, radius, 0, TAU);
+            ctx.lineWidth = Math.max(1.5, unit * .004);
+            ctx.strokeStyle = "rgba(255,68,78," + pulse + ")";
+            ctx.shadowColor = "#ff3449";
+            ctx.shadowBlur = unit * .035;
+            ctx.stroke();
+            ctx.restore();
+        }
+      }
+
+      function drawBezel(time) {
+        const radius = unit * .455;
+        const line = Math.max(2, unit * .009);
+        const gradient = ctx.createRadialGradient(center.x, center.y, radius - unit * .025, center.x, center.y, radius + unit * .028);
+        gradient.addColorStop(0, "#202d2b");
+        gradient.addColorStop(.26, "#78806b");
+        gradient.addColorStop(.5, "#a39770");
+        gradient.addColorStop(.72, "#525f52");
+        gradient.addColorStop(1, "#202d2a");
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, radius, 0, TAU);
+        ctx.lineWidth = unit * .038;
+        ctx.strokeStyle = gradient;
+        ctx.stroke();
+        ctx.lineWidth = Math.max(1, unit * .002);
+        ctx.strokeStyle = "rgba(225,213,167,.62)";
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, radius + unit * .017, 0, TAU);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(17,33,31,.85)";
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, radius - unit * .018, 0, TAU);
+        ctx.stroke();
+
+        for (let i = 0; i < 120; i++) {
+          const a = i * TAU / 120;
+          const major = i % 10 === 0;
+          const p1 = polar(center.x, center.y, radius - unit * (major ? .024 : .012), a);
+          const p2 = polar(center.x, center.y, radius + unit * (major ? .025 : .012), a);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.lineWidth = major ? 1.4 : .65;
+          ctx.strokeStyle = major ? "rgba(239,221,167,.76)" : "rgba(221,214,177,.32)";
+          ctx.stroke();
+        }
+
+        for (let i = 0; i < 6; i++) {
+          const angle = i * TAU / 6 - Math.PI / 2;
+          const p = polar(center.x, center.y, radius, angle);
+          const keySize = Math.max(7, unit * .022);
+          const illuminated = litGlyphs.has(i);
+          if (illuminated) {
+            const glowPulse = .78 + (Math.sin(time * .006 + i) + 1) * .16;
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            ctx.shadowColor = "#ffd678";
+            ctx.shadowBlur = unit * .04 * glowPulse;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, keySize * 1.55, 0, TAU);
+            ctx.fillStyle = "rgba(255,209,111,.38)";
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(angle + Math.PI / 2);
+          ctx.beginPath();
+          ctx.moveTo(0, -keySize * 1.55);
+          ctx.lineTo(keySize * .72, -keySize * .68);
+          ctx.lineTo(keySize * .46, keySize * .5);
+          ctx.lineTo(0, keySize * .9);
+          ctx.lineTo(-keySize * .46, keySize * .5);
+          ctx.lineTo(-keySize * .72, -keySize * .68);
+          ctx.closePath();
+          ctx.fillStyle = illuminated ? "#b89449" : "#34423b";
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = illuminated ? "#fff0a9" : "rgba(225,209,161,.85)";
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, -keySize * .35, keySize * .24, 0, TAU);
+          ctx.strokeStyle = "rgba(239,219,161,.82)";
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(0, keySize * .05);
+          ctx.lineTo(0, keySize * .55);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, unit * .06, 0, TAU);
+        ctx.lineWidth = line;
+        ctx.strokeStyle = "rgba(204,199,160,.6)";
+        ctx.stroke();
+        const coreGlow = ctx.createRadialGradient(center.x, center.y, 0, center.x, center.y, unit * .055);
+        coreGlow.addColorStop(0, "rgba(119,240,214,.14)");
+        coreGlow.addColorStop(1, "rgba(46,114,110,0)");
+        ctx.fillStyle = coreGlow;
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(center.x, center.y);
+        ctx.rotate(time * .00002);
+        ctx.beginPath();
+        ctx.arc(0, 0, unit * .076, 0, TAU);
+        ctx.setLineDash([2, 5]);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(216,218,176,.25)";
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawBackdrop(time) {
+        const gradient = ctx.createLinearGradient(0, 0, width * .8, height);
+        gradient.addColorStop(0, "#0b2932");
+        gradient.addColorStop(.48, "#08232f");
+        gradient.addColorStop(1, "#04151f");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, width, height);
+        const bloom = ctx.createRadialGradient(center.x, center.y, unit * .12, center.x, center.y, unit * .95);
+        bloom.addColorStop(0, "rgba(44,119,113,.12)");
+        bloom.addColorStop(.55, "rgba(17,72,78,.07)");
+        bloom.addColorStop(1, "rgba(2,15,23,0)");
+        ctx.fillStyle = bloom;
+        ctx.fillRect(0, 0, width, height);
+
+        for (let i = 0; i < 70; i++) {
+          const seed = i * 127.1;
+          const x = ((Math.sin(seed) * .5 + .5) * width + time * (.002 + (i % 3) * .001)) % width;
+          const baseY = (Math.cos(seed * .73) * .5 + .5) * height;
+          const y = (baseY + Math.sin(time * .00035 + seed) * (8 + tideTimer * 12) + height) % height;
+          const alpha = .1 + (Math.sin(time * .001 + i) + 1) * .07 + tideTimer * .04;
+          ctx.fillStyle = "rgba(170,224,208," + alpha + ")";
+          ctx.beginPath();
+          ctx.ellipse(x, y, i % 7 === 0 ? 1.8 : 1, i % 7 === 0 ? .9 : .55, .15, 0, TAU);
+          ctx.fill();
+        }
+      }
+
+      function drawReefEcosystem(time) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (let ray = 0; ray < 7; ray++) {
+          const x = width * (.06 + ray * .145) + Math.sin(time * .00025 + ray) * width * .018;
+          const reach = height * (.34 + (ray % 3) * .08);
+          const beam = ctx.createLinearGradient(x, 0, x + width * .035, reach);
+          beam.addColorStop(0, "rgba(120,226,205,.055)");
+          beam.addColorStop(1, "rgba(89,194,183,0)");
+          ctx.fillStyle = beam;
+          ctx.beginPath();
+          ctx.moveTo(x - width * .018, 0);
+          ctx.lineTo(x + width * .018, 0);
+          ctx.lineTo(x + width * .075, reach);
+          ctx.lineTo(x + width * .035, reach);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        for (let side = 0; side < 2; side++) {
+          for (let stalk = 0; stalk < 4; stalk++) {
+            const edge = side === 0 ? 1 : -1;
+            const baseX = side === 0 ? width * (.015 + stalk * .025) : width * (.985 - stalk * .025);
+            const stalkHeight = height * (.2 + (stalk % 3) * .055);
+            const sway = Math.sin(time * .0011 + stalk * 1.7 + side) * width * .012;
+            const tipX = baseX + sway;
+            ctx.save();
+            ctx.strokeStyle = stalk % 2 ? "rgba(8,52,49,.55)" : "rgba(10,66,57,.48)";
+            ctx.lineWidth = Math.max(2, unit * (.009 - stalk * .0008));
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(baseX, height + 4);
+            ctx.quadraticCurveTo(baseX + sway * .3, height - stalkHeight * .45, tipX, height - stalkHeight);
+            ctx.stroke();
+            for (let leaf = 0; leaf < 4; leaf++) {
+              const t = .25 + leaf * .15;
+              const originX = baseX + sway * t * t;
+              const originY = height - stalkHeight * t;
+              const length = width * (.025 + (leaf % 2) * .008);
+              const direction = edge * (leaf % 2 ? 1 : -1);
+              ctx.beginPath();
+              ctx.moveTo(originX, originY);
+              ctx.quadraticCurveTo(originX + direction * length * .35, originY - stalkHeight * .035, originX + direction * length, originY - stalkHeight * .09);
+              ctx.lineWidth = Math.max(1.3, unit * .004);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+      }
+
+      function drawParticles(dt) {
+        for (const particle of particles) {
+          particle.life -= dt;
+          particle.x += particle.vx * dt;
+          particle.y += particle.vy * dt;
+          particle.vx *= Math.exp(-2.2 * dt);
+          particle.vy *= Math.exp(-2.2 * dt);
+          ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
+          ctx.fillStyle = particle.color;
+          ctx.shadowColor = particle.color;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(particle.x, particle.y, particle.size, 0, TAU);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        particles = particles.filter(p => p.life > 0);
+      }
+
+      function spawnSparks(edge) {
+        const world = edgeWorld(edge);
+        const x = (world.a.x + world.b.x) / 2;
+        const y = (world.a.y + world.b.y) / 2;
+        for (let i = 0; i < 20; i++) {
+          const angle = Math.random() * TAU;
+          const speed = unit * (.12 + Math.random() * .3);
+          particles.push({
+            x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            life: .35 + Math.random() * .45, maxLife: .8,
+            size: 1 + Math.random() * 2,
+            color: i % 2 ? "#79fff2" : "#ff78b9"
+          });
+        }
+      }
+
+      function spawnWarningSparks(edge) {
+        const point = edgeMidpoint(edge);
+        for (let i = 0; i < 5; i++) {
+          const angle = Math.random() * TAU;
+          const speed = unit * (.08 + Math.random() * .12);
+          particles.push({
+            x: point.x, y: point.y,
+            vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            life: .22 + Math.random() * .12, maxLife: .34,
+            size: 1 + Math.random() * 1.5, color: "#ff3c4d"
+          });
+        }
+      }
+
+      function spawnSand(point) {
+        for (let i = 0; i < 18; i++) {
+          const angle = Math.random() * TAU;
+          const speed = unit * (.045 + Math.random() * .12);
+          particles.push({
+            x: point.x, y: point.y,
+            vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            life: .35 + Math.random() * .4, maxLife: .75,
+            size: 1 + Math.random() * 2.2,
+            color: i % 2 ? "rgba(212,190,143,.8)" : "rgba(154,156,127,.8)"
+          });
+        }
+      }
+
+      function updateTide(time) {
+        const cycle = LEVELS[levelIndex].tideCycle;
+        tideTimer = (Math.sin((time - tideStartTime) * TAU / cycle - Math.PI / 2) + 1) / 2;
+        tideCalcification = smoothstep(.18, .92, tideTimer);
+      }
+
+      function updateProximityWarnings(dt) {
+        for (const edge of railEdges) {
+          edge.warningCooldown = Math.max(0, edge.warningCooldown - dt);
+          edge.warning = false;
+          if (isGateClosed(edge)) continue;
+          const pair = nodesOnEdge(edge);
+          if (pair.length !== 2 || pair[0].charge !== pair[1].charge) continue;
+          const gap = angularAlignment(edge);
+          if (gap <= STEP * .19 || gap > STEP * 1.05) continue;
+          edge.warning = true;
+          if (edge.warningCooldown <= 0) {
+            spawnWarningSparks(edge);
+            edge.warningCooldown = .11;
+          }
+        }
+      }
+
+      function pushNodeBack(node) {
+        const point = railPoint(node.edge, node.progress);
+        spawnSand(point);
+        node.ring = node.from.ring;
+        node.slot = node.from.slot;
+        node.from = null;
+        node.to = null;
+        node.edge = null;
+        node.progress = 0;
+        node.progressVelocity = 0;
+        node.returning = false;
+        moving = moving.filter(candidate => candidate !== node);
+        toast("A calcifying gate pushed a polyp back.");
+      }
+
+      function checkGatePinches() {
+        for (const node of moving.slice()) {
+          if (!node.edge.gate || tideCalcification < .22) continue;
+          if (node.progress < .25 || node.progress > .75) continue;
+          const rotating = [node.edge.a[0], node.edge.b[0]].some(index =>
+            rings[index].dragging || Math.abs(rings[index].velocity) > .18
+          );
+          if (rotating) pushNodeBack(node);
+        }
+      }
+
+      function drawScene(time, dt) {
+        drawBackdrop(time);
+        drawReefEcosystem(time);
+        ctx.save();
+        if (shake > 0) {
+          ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+          shake *= Math.exp(-12 * dt);
+        }
+        drawBezel(time);
+        rings.slice().reverse().forEach(ring => ring.draw());
+        drawRails(time);
+        drawCircuitArcs(time);
+        drawTideGates(time);
+        drawPortal(time);
+        nodes.forEach(node => node.draw(time));
+        drawWarnings(time);
+        drawTideGauge();
+        drawParticles(dt);
+        ctx.restore();
+      }
+
+      function nodeAt(ringIndex, slotIndex) {
+        return nodes.find(n => n.ring === ringIndex && n.slot === slotIndex && !n.from);
+      }
+
+      function nodesOnEdge(edge) {
+        return [nodeAt(edge.a[0], edge.a[1]), nodeAt(edge.b[0], edge.b[1])].filter(Boolean);
+      }
+
+      function rollbackCollision(edges, pair) {
+        edges.forEach(edge => {
+          edge.collisionLatched = true;
+          spawnSparks(edge);
+        });
+        playStaticCrackle();
+        shake = Math.max(shake, unit * .022);
+        pair.forEach(node => {
+          node.ring = node.previous.ring;
+          node.slot = node.previous.slot;
+          node.from = null;
+          node.to = null;
+          node.edge = null;
+        });
+        toast("Same charge overload — a pearl can insulate linked rails.");
+      }
+
+      function validateRailOccupancy() {
+        for (const edge of railEdges) {
+          if (!edgeIsActive(edge) || edge.collisionLatched) continue;
+          const pair = nodesOnEdge(edge);
+          if (pair.length === 2 && pair[0].charge !== "pearl" && pair[0].charge === pair[1].charge) {
+            rollbackCollision([edge], pair);
+            return false;
+          }
+        }
+
+        for (let firstIndex = 0; firstIndex < railEdges.length; firstIndex++) {
+          const first = railEdges[firstIndex];
+          if (!edgeIsActive(first) || first.collisionLatched) continue;
+          for (let secondIndex = firstIndex + 1; secondIndex < railEdges.length; secondIndex++) {
+            const second = railEdges[secondIndex];
+            if (!edgeIsActive(second) || second.collisionLatched) continue;
+            const shared = [first.a, first.b].find(vertex =>
+              (vertex[0] === second.a[0] && vertex[1] === second.a[1]) ||
+              (vertex[0] === second.b[0] && vertex[1] === second.b[1])
+            );
+            if (!shared) continue;
+            const firstEnd = first.a[0] === shared[0] && first.a[1] === shared[1] ? first.b : first.a;
+            const secondEnd = second.a[0] === shared[0] && second.a[1] === shared[1] ? second.b : second.a;
+            const middleNode = nodeAt(shared[0], shared[1]);
+            if (middleNode && middleNode.charge === "pearl") continue;
+            const pair = [nodeAt(firstEnd[0], firstEnd[1]), nodeAt(secondEnd[0], secondEnd[1])];
+            if (!pair[0] || !pair[1] || pair[0].charge === "pearl" || pair[0].charge !== pair[1].charge) continue;
+            rollbackCollision([first, second], pair);
+            return false;
+          }
+        }
+        return true;
+      }
+
+      function queueCurrent(ringIndex) {
+        if (won || !gameStarted) return;
+        if (moving.length) {
+          pendingCurrents.add(ringIndex);
+          return;
+        }
+        const candidates = railEdges.filter(edge => edgeIsActive(edge) && (edge.a[0] === ringIndex || edge.b[0] === ringIndex));
+        const reserved = new Set(nodes.map(n => n.ring + ":" + n.slot));
+        const bridgedNodes = new Set(activeCircuitEdges().flatMap(edge => nodesOnEdge(edge)));
+        const moves = [];
+        for (const edge of candidates) {
+          const fromKey = edge.a[0] + ":" + edge.a[1];
+          const toKey = edge.b[0] + ":" + edge.b[1];
+          let source = nodeAt(edge.a[0], edge.a[1]);
+          let target = [edge.b[0], edge.b[1]];
+          let targetKey = toKey;
+          if (!source || source.charge === "pearl" || bridgedNodes.has(source) || reserved.has(targetKey)) {
+            source = nodeAt(edge.b[0], edge.b[1]);
+            target = [edge.a[0], edge.a[1]];
+            targetKey = fromKey;
+          }
+          if (!source || source.charge === "pearl" || bridgedNodes.has(source) || reserved.has(targetKey) || moves.some(move => move.node === source || move.toKey === targetKey)) continue;
+          if (target[0] <= source.ring) continue;
+          reserved.delete(source.ring + ":" + source.slot);
+          reserved.add(targetKey);
+          moves.push({ node: source, edge, target, toKey: targetKey });
+        }
+        for (const move of moves) {
+          const node = move.node;
+          node.previous = { ring: node.ring, slot: node.slot };
+          node.from = { ring: node.ring, slot: node.slot };
+          node.to = { ring: move.target[0], slot: move.target[1] };
+          node.edge = move.edge;
+          node.progress = 0;
+          node.progressVelocity = 0;
+          node.returning = false;
+          moving.push(node);
+        }
+        if (moves.length) toast("The atoll current is flowing inward…");
+        else {
+          validateRailOccupancy();
+          checkWin();
+        }
+      }
+
+      function updateMovement(dt) {
+        for (const node of moving) {
+          if (isGateClosed(node.edge)) node.returning = true;
+          const destination = node.returning ? 0 : 1;
+          node.progressVelocity += (destination - node.progress) * 64 * dt;
+          node.progressVelocity *= Math.exp(-16 * dt);
+          node.progress = Math.max(0, Math.min(1, node.progress + node.progressVelocity * dt));
+          if (node.returning && node.progress <= .005) {
+            node.ring = node.from.ring;
+            node.slot = node.from.slot;
+            node.from = null;
+            node.to = null;
+            node.edge = null;
+            node.progress = 0;
+            node.returning = false;
+          } else if (!node.returning && node.progress >= .995) {
+            node.progress = 1;
+            node.ring = node.to.ring;
+            node.slot = node.to.slot;
+            node.from = null;
+            node.to = null;
+            node.edge = null;
+          }
+        }
+        moving = moving.filter(node => node.from);
+        if (!moving.length) {
+          validateRailOccupancy();
+          checkWin();
+          if (!won && pendingCurrents.size) {
+            const [nextRing] = pendingCurrents;
+            pendingCurrents.delete(nextRing);
+            queueCurrent(nextRing);
+          }
+        }
+      }
+
+      function checkWin() {
+        updateCoreReadout();
+      }
+
+      function updateCoreReadout() {
+        const required = LEVELS[levelIndex].requiredGlyphs;
+        coreLabel.textContent = "Glyphs · " + Math.min(litGlyphs.size, required) + "/" + required + " aligned";
+      }
+
+      function toast(text) {
+        message.textContent = text;
+        message.classList.add("visible");
+        toastTimer = 2.2;
+      }
+
+      function ensureAudio() {
+        if (muted) return null;
+        const AudioContextType = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextType) return null;
+        if (!audioContext) {
+          audioContext = new AudioContextType();
+          audioMaster = audioContext.createGain();
+          audioMaster.gain.value = .2;
+          audioMaster.connect(audioContext.destination);
+        }
+        if (audioContext.state === "suspended") audioContext.resume();
+        return audioContext;
+      }
+
+      function playStoneRumble() {
+        const audio = ensureAudio();
+        if (!audio) return;
+        const now = audio.currentTime;
+        const tone = audio.createOscillator();
+        const filter = audio.createBiquadFilter();
+        const gain = audio.createGain();
+        tone.type = "triangle";
+        tone.frequency.setValueAtTime(82, now);
+        tone.frequency.exponentialRampToValueAtTime(39, now + .3);
+        filter.type = "lowpass";
+        filter.frequency.value = 150;
+        gain.gain.setValueAtTime(.0001, now);
+        gain.gain.exponentialRampToValueAtTime(.12, now + .035);
+        gain.gain.exponentialRampToValueAtTime(.0001, now + .34);
+        tone.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioMaster);
+        tone.start(now);
+        tone.stop(now + .36);
+      }
+
+      function playChime() {
+        const audio = ensureAudio();
+        if (!audio) return;
+        const now = audio.currentTime;
+        [659.25, 987.77].forEach((frequency, index) => {
+          const tone = audio.createOscillator();
+          const gain = audio.createGain();
+          tone.type = "sine";
+          tone.frequency.value = frequency;
+          gain.gain.setValueAtTime(.0001, now);
+          gain.gain.exponentialRampToValueAtTime(index ? .045 : .065, now + .018);
+          gain.gain.exponentialRampToValueAtTime(.0001, now + .72);
+          tone.connect(gain);
+          gain.connect(audioMaster);
+          tone.start(now + index * .035);
+          tone.stop(now + .75);
+        });
+      }
+
+      function playStaticCrackle() {
+        const audio = ensureAudio();
+        if (!audio) return;
+        const now = audio.currentTime;
+        const buffer = audio.createBuffer(1, Math.floor(audio.sampleRate * .16), audio.sampleRate);
+        const samples = buffer.getChannelData(0);
+        for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length);
+        const noise = audio.createBufferSource();
+        const filter = audio.createBiquadFilter();
+        const gain = audio.createGain();
+        noise.buffer = buffer;
+        filter.type = "highpass";
+        filter.frequency.value = 1500;
+        gain.gain.setValueAtTime(.13, now);
+        gain.gain.exponentialRampToValueAtTime(.0001, now + .16);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioMaster);
+        noise.start(now);
+      }
+
+      function playPortalEruption() {
+        const audio = ensureAudio();
+        if (!audio) return;
+        const now = audio.currentTime;
+        const tone = audio.createOscillator();
+        const gain = audio.createGain();
+        tone.type = "sine";
+        tone.frequency.setValueAtTime(110, now);
+        tone.frequency.exponentialRampToValueAtTime(740, now + 1.8);
+        gain.gain.setValueAtTime(.0001, now);
+        gain.gain.exponentialRampToValueAtTime(.16, now + .15);
+        gain.gain.exponentialRampToValueAtTime(.0001, now + 2.1);
+        tone.connect(gain);
+        gain.connect(audioMaster);
+        tone.start(now);
+        tone.stop(now + 2.2);
+      }
+
+      function toggleMute() {
+        muted = !muted;
+        updateMuteButton();
+        saveProgress();
+        if (!muted) ensureAudio();
+      }
+
+      function updateMuteButton() {
+        const button = document.getElementById("audio-toggle");
+        button.textContent = muted ? "×" : "♫";
+        button.setAttribute("aria-label", muted ? "Enable audio" : "Mute audio");
+        button.title = muted ? "Enable audio" : "Mute audio";
+        if (audioMaster && audioContext) {
+          audioMaster.gain.setTargetAtTime(muted ? 0 : .2, audioContext.currentTime, .02);
+        }
+      }
+
+      function setPaused(value) {
+        if (!gameStarted || portalErupting || victoryOpen) return;
+        paused = value;
+        pauseOverlay.classList.toggle("hidden", !paused);
+        const button = document.getElementById("pause-toggle");
+        button.textContent = paused ? "▶" : "Ⅱ";
+        button.setAttribute("aria-label", paused ? "Resume game (P)" : "Pause game (P)");
+        button.title = paused ? "Resume game · P" : "Pause game · P";
+        if (paused && pointer.down) {
+          const ring = rings[pointer.ring];
+          pointer.down = false;
+          if (ring) {
+            ring.dragging = false;
+            ring.target = Math.round(ring.angle / STEP) * STEP;
+          }
+        }
+      }
+
+      function togglePause() {
+        setPaused(!paused);
+      }
+
+      function beginPortalEruption() {
+        if (portalErupting) return;
+        won = true;
+        portalErupting = true;
+        eruptionTimer = 0;
+        eruptionProgress = 0;
+        playPortalEruption();
+        toast("The sky portal is opening.");
+      }
+
+      function showVictoryScreen() {
+        victoryOpen = true;
+        highestUnlockedLevel = Math.min(LEVELS.length - 1, Math.max(highestUnlockedLevel, levelIndex + 1));
+        saveProgress();
+        populateLevelSelect();
+        const finalLevel = levelIndex === LEVELS.length - 1;
+        document.getElementById("victory-eyebrow").textContent =
+          "Level " + ROMAN_NUMERALS[levelIndex] + " · portal stabilized";
+        document.getElementById("victory-title").textContent =
+          finalLevel ? "THE REEF REMEMBERS" : "CONSTELLATION RESTORED";
+        document.getElementById("victory-copy").textContent =
+          finalLevel
+            ? "The whole reef is awake. The sky-light finds its way home."
+            : LEVELS[levelIndex].name + " is aligned. The next tide waits beyond.";
+        document.getElementById("next-level").textContent = finalLevel ? "Return to the reef" : "Continue";
+        victoryOverlay.classList.remove("hidden");
+      }
+
+      function advanceCampaign() {
+        victoryOverlay.classList.add("hidden");
+        if (levelIndex === LEVELS.length - 1) {
+          loadLevel(0);
+          gameStarted = false;
+          titleOverlay.classList.remove("hidden");
+        } else {
+          loadLevel(levelIndex + 1);
+        }
+      }
+
+      document.getElementById("start-game").addEventListener("click", () => {
+        const chosenLevel = Number(document.getElementById("level-select").value);
+        if (!Number.isInteger(chosenLevel) || chosenLevel < 0 || chosenLevel > highestUnlockedLevel) {
+          toast("Choose an unlocked tide.");
+          return;
+        }
+        loadLevel(chosenLevel);
+        gameStarted = true;
+        titleOverlay.classList.add("hidden");
+        ensureAudio();
+        toast(LEVELS[chosenLevel].name + " awaits.");
+      });
+      document.getElementById("next-level").addEventListener("click", advanceCampaign);
+      document.getElementById("audio-toggle").addEventListener("click", toggleMute);
+      document.getElementById("undo").addEventListener("click", undoMove);
+      document.getElementById("pause-toggle").addEventListener("click", togglePause);
+      document.getElementById("resume-game").addEventListener("click", () => setPaused(false));
+      document.getElementById("restart-paused").addEventListener("click", resetGame);
+
+      function updateReadout() {
+        const ring = rings[selectedRing];
+        if (!ring) return;
+        const degree = Math.round(normalizeAngle(ring.target) * 180 / Math.PI) % 360;
+        stateLabel.textContent = ring.name + " · " + degree + "°";
+      }
+
+      function updateMoveCount() {
+        document.getElementById("move-count").textContent = "Moves · " + moveCount;
+      }
+
+      function updateLevelTimer() {
+        const totalSeconds = Math.floor(elapsedSeconds);
+        const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+        const seconds = String(totalSeconds % 60).padStart(2, "0");
+        document.getElementById("level-time").textContent = "Time · " + minutes + ":" + seconds;
+      }
+
+      function recordMove() {
+        if (!gameStarted || paused || won) return;
+        moveCount++;
+        updateMoveCount();
+      }
+
+      function rotateSelected(steps) {
+        if (!rings[selectedRing]) return;
+        storeUndoState();
+        playStoneRumble();
+        rings[selectedRing].rotate(steps);
+        recordMove();
+      }
+
+      function hitTest(x, y) {
+        const distance = Math.hypot(x - center.x, y - center.y);
+        let best = -1;
+        let closest = Infinity;
+        rings.forEach((ring, index) => {
+          const difference = Math.abs(distance - ring.radius);
+          if (difference < ring.bandWidth * .65 && difference < closest) {
+            best = index;
+            closest = difference;
+          }
+        });
+        return best;
+      }
+
+      function pointerPosition(event) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      }
+
+      canvas.addEventListener("pointermove", event => {
+        const point = pointerPosition(event);
+        pointer.x = point.x;
+        pointer.y = point.y;
+        if (!pointer.down) {
+          hoveredRing = hitTest(point.x, point.y);
+          canvas.style.cursor = hoveredRing >= 0 ? "grab" : "default";
+          if (hoveredRing >= 0 && hoveredRing !== selectedRing) {
+            selectedRing = hoveredRing;
+            updateReadout();
+          }
+          return;
+        }
+        const ring = rings[pointer.ring];
+        if (!ring) return;
+        canvas.style.cursor = "grabbing";
+        const angle = Math.atan2(point.y - center.y, point.x - center.x);
+        const delta = shortestAngle(angle, pointer.lastAngle);
+        ring.angle += delta;
+        ring.target = Math.round(ring.angle / STEP) * STEP;
+        ring.velocity = delta * 16;
+        pointer.lastAngle = angle;
+        updateReadout();
+      });
+
+      canvas.addEventListener("pointerdown", event => {
+        if (!gameStarted || portalErupting || victoryOpen) return;
+        const point = pointerPosition(event);
+        const index = hitTest(point.x, point.y);
+        if (index < 0) return;
+        storeUndoState();
+        playStoneRumble();
+        selectedRing = index;
+        hoveredRing = index;
+        pointer.down = true;
+        pointer.ring = index;
+        pointer.lastAngle = Math.atan2(point.y - center.y, point.x - center.x);
+        pointer.startAngle = rings[index].angle;
+        rings[index].dragging = true;
+        rings[index].target = rings[index].angle;
+        canvas.setPointerCapture(event.pointerId);
+        updateReadout();
+      });
+
+      canvas.addEventListener("pointerup", event => {
+        if (!pointer.down) return;
+        const ring = rings[pointer.ring];
+        pointer.down = false;
+        if (ring) {
+          ring.dragging = false;
+          ring.target = Math.round(ring.angle / STEP) * STEP;
+          ring.velocity *= .38;
+          ring.target += Math.round(ring.velocity / STEP) * STEP * .12;
+          ring.target = Math.round(ring.target / STEP) * STEP;
+          ring.velocity += shortestAngle(ring.target, ring.angle) * 5;
+          if (Math.abs(shortestAngle(ring.target, pointer.startAngle)) > 0.001) recordMove();
+        }
+        canvas.style.cursor = hoveredRing >= 0 ? "grab" : "default";
+        canvas.releasePointerCapture(event.pointerId);
+      });
+
+      canvas.addEventListener("pointercancel", () => {
+        if (!pointer.down) return;
+        const ring = rings[pointer.ring];
+        pointer.down = false;
+        if (ring) {
+          ring.dragging = false;
+          ring.target = Math.round(ring.angle / STEP) * STEP;
+          if (Math.abs(shortestAngle(ring.target, pointer.startAngle)) > 0.001) recordMove();
+        }
+        canvas.style.cursor = "default";
+      });
+
+      canvas.addEventListener("pointerleave", () => {
+        if (!pointer.down) pointer.x = pointer.y = -1000;
+      });
+
+      window.addEventListener("keydown", event => {
+        const key = event.key.toLowerCase();
+        if (key === "p" || key === "escape") {
+          event.preventDefault();
+          togglePause();
+          return;
+        }
+        if (!gameStarted || portalErupting || victoryOpen || paused) return;
+        if (event.key === "ArrowLeft" || event.key.toLowerCase() === "q") {
+          event.preventDefault();
+          rotateSelected(-1);
+        } else if (event.key === "ArrowRight" || event.key.toLowerCase() === "e") {
+          event.preventDefault();
+          rotateSelected(1);
+        } else if (event.key >= "1" && event.key <= String(rings.length)) {
+          selectedRing = Number(event.key) - 1;
+          updateReadout();
+          toast("Selected " + rings[selectedRing].name.toLowerCase() + " ring.");
+        } else if (event.key.toLowerCase() === "z") {
+          undoMove();
+        } else if (event.key.toLowerCase() === "r") {
+          resetGame();
+        }
+      });
+
+      document.getElementById("reset").addEventListener("click", resetGame);
+
+      function resetGame() {
+        loadLevel(levelIndex);
+        paused = false;
+        pauseOverlay.classList.add("hidden");
+        const pauseButton = document.getElementById("pause-toggle");
+        pauseButton.textContent = "Ⅱ";
+        pauseButton.setAttribute("aria-label", "Pause game (P)");
+        pauseButton.title = "Pause game · P";
+        particles = [];
+        shake = 0;
+        hoveredRing = -1;
+        canvas.style.cursor = "default";
+        message.classList.remove("visible");
+        toast("Puzzle reset.");
+      }
+
+      function storeUndoState() {
+        if (moving.length || portalErupting || won) return;
+        undoStack.push({
+          angles: rings.map(ring => ring.angle),
+          nodes: nodes.map(node => ({ ring: node.ring, slot: node.slot, charge: node.charge }))
+        });
+        if (undoStack.length > 20) undoStack.shift();
+      }
+
+      function undoMove() {
+        if (!gameStarted || !undoStack.length || moving.length || portalErupting) {
+          if (gameStarted && !portalErupting) toast("No settled move to undo.");
+          return;
+        }
+        const snapshot = undoStack.pop();
+        rings.forEach((ring, index) => {
+          ring.angle = snapshot.angles[index];
+          ring.target = snapshot.angles[index];
+          ring.velocity = 0;
+          ring.dragging = false;
+        });
+        nodes = snapshot.nodes.map(node => new Node(node.ring, node.slot, node.charge));
+        pendingCurrents.clear();
+        litGlyphs = new Set();
+        previousCircuits = new Set();
+        portalCharge = 0;
+        updateCoreReadout();
+        updateReadout();
+        toast("Last ring turn undone.");
+      }
+
+      function init() {
+        loadLevel(0);
+        loadProgress();
+        resize();
+        window.addEventListener("resize", resize);
+        updateReadout();
+        requestAnimationFrame(frame);
+      }
+
+      function frame(time) {
+        const dt = Math.min(.04, (time - (lastTime || time)) / 1000);
+        lastTime = time;
+        if (paused) {
+          requestAnimationFrame(frame);
+          return;
+        }
+        if (gameStarted && !won) {
+          elapsedSeconds += dt;
+          updateLevelTimer();
+        }
+        updateTide(time);
+        rings.forEach(ring => {
+          const wasMoving = !ring.isSettled();
+          ring.update(dt);
+          if (wasMoving && ring.isSettled()) queueCurrent(ring.index);
+        });
+        checkGatePinches();
+        updateProximityWarnings(dt);
+        updateMovement(dt);
+        updateProximityWarnings(0);
+        updateGlyphsAndPortal(dt);
+        if (portalErupting) {
+          eruptionTimer += dt;
+          eruptionProgress = Math.min(1, eruptionTimer / 2.4);
+          if (eruptionTimer >= 2.4 && !victoryOpen) showVictoryScreen();
+        }
+        drawScene(time, dt);
+        if (toastTimer > 0) {
+          toastTimer -= dt;
+          if (toastTimer <= 0) message.classList.remove("visible");
+        }
+        requestAnimationFrame(frame);
+      }
+
+      init();
+    })();
+  </script>
+
+
+</body></html>
