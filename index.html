@@ -508,6 +508,7 @@
       let victoryOpen = false;
       let litGlyphs = new Set();
       let previousCircuits = new Set();
+      let constellationIndex = 0;
       let undoStack = [];
       let audioContext = null;
       let audioMaster = null;
@@ -538,8 +539,23 @@
           nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 5, "magenta"], [1, 5, "cyan"], [0, 9, "cyan"], [1, 9, "magenta"]]
         },
         {
-          name: "Pearl Passage", ringAngles: [0, -STEP], tideCycle: 18000, requiredGlyphs: 2,
-          nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 5, "magenta"], [1, 5, "cyan"], [0, 9, "pearl"]]
+          name: "Pearl Passage", ringAngles: [0, -STEP], tideCycle: 18000, requiredGlyphs: 4,
+          alignmentToleranceDegrees: 5.5, phaseDurations: [5.5, 4, 3.5], portalDecayRate: .4,
+          constellations: [[2, 3, 4, 5], [0, 1, 4, 5]],
+          constellationNodes: [
+            [
+              [0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"],
+              [0, 5, "cyan"], [1, 5, "magenta"], [0, 7, "magenta"], [1, 7, "cyan"]
+            ],
+            [
+              [0, 5, "cyan"], [1, 5, "magenta"], [0, 7, "magenta"], [1, 7, "cyan"],
+              [0, 9, "cyan"], [1, 9, "magenta"], [0, 11, "magenta"], [1, 11, "cyan"]
+            ]
+          ],
+          nodes: [
+            [0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"],
+            [0, 5, "cyan"], [1, 5, "magenta"], [0, 7, "magenta"], [1, 7, "cyan"]
+          ]
         },
         {
           name: "The Green Meridian", ringAngles: [0, STEP, 0], tideCycle: 28000, requiredGlyphs: 3,
@@ -824,6 +840,7 @@
         shake = 0;
         litGlyphs = new Set();
         previousCircuits = new Set();
+        constellationIndex = 0;
         portalCharge = 0;
         portalErupting = false;
         eruptionTimer = 0;
@@ -1056,13 +1073,40 @@
         litGlyphs = nextGlyphs;
         updateCoreReadout();
 
-        const required = LEVELS[levelIndex].requiredGlyphs;
-        if (!gameStarted || portalErupting || litGlyphs.size < required) {
-          portalCharge = 0;
+        const config = LEVELS[levelIndex];
+        const sequence = config.constellations;
+        const target = sequence ? sequence[constellationIndex] : null;
+        const aligned = target
+          ? target.every(glyph => litGlyphs.has(glyph)) && litGlyphs.size === target.length
+          : litGlyphs.size >= config.requiredGlyphs;
+        if (!gameStarted || portalErupting) return;
+        if (!aligned) {
+          portalCharge = config.portalDecayRate
+            ? Math.max(0, portalCharge - dt * config.portalDecayRate)
+            : 0;
           return;
         }
         portalCharge = Math.min(3, portalCharge + dt);
-        if (portalCharge >= 3) beginPortalEruption();
+        if (portalCharge >= 3) {
+          if (sequence && constellationIndex < sequence.length - 1) {
+            constellationIndex++;
+            portalCharge = 0;
+            nodes = config.constellationNodes[constellationIndex].map(([ring, slot, charge]) =>
+              new Node(ring, slot, charge)
+            );
+            if (rings[1]) {
+              rings[1].target += STEP;
+              rings[1].velocity += STEP * 1.2;
+            }
+            litGlyphs = new Set();
+            previousCircuits = new Set();
+            updateReadout();
+            updateCoreReadout();
+            toast("Constellation one complete. Align the next pattern.");
+          } else {
+            beginPortalEruption();
+          }
+        }
       }
 
       function drawPortal(time) {
@@ -1770,8 +1814,16 @@
       }
 
       function updateCoreReadout() {
-        const required = LEVELS[levelIndex].requiredGlyphs;
-        coreLabel.textContent = "Stars · " + Math.min(litGlyphs.size, required) + "/" + required + " aligned";
+        const config = LEVELS[levelIndex];
+        if (config.constellations) {
+          const target = config.constellations[constellationIndex];
+          const aligned = target.filter(glyph => litGlyphs.has(glyph)).length;
+          coreLabel.textContent = "Pattern " + (constellationIndex + 1) + "/" + config.constellations.length +
+            " · Stars " + aligned + "/" + target.length;
+          return;
+        }
+        coreLabel.textContent = "Stars · " + Math.min(litGlyphs.size, config.requiredGlyphs) +
+          "/" + config.requiredGlyphs + " aligned";
       }
 
       function phaseDuration(index) {
