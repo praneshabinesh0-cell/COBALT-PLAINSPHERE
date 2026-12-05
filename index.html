@@ -404,6 +404,8 @@
         <div id="core-state" class="readout-label" style="margin-top:8px">Stars · 0/3 aligned</div>
         <div id="phase-readout" class="readout-label" style="margin-top:6px" data-phase="cyan">CYAN · 6.0s</div>
         <div id="move-count" class="readout-label" style="margin-top:6px">Moves · 0</div>
+        <div id="hull-state" class="readout-label" style="margin-top:6px">Hull · 100%</div>
+        <div id="score-state" class="readout-label" style="margin-top:6px">Score · 0</div>
         <div id="level-time" class="readout-label" style="margin-top:6px">Time · 00:00</div>
         <div class="level-indicator"><strong id="level-number">LVL 01 // SHALLOW COBALT VEIN</strong></div>
         <div class="corner-controls" aria-label="Puzzle controls">
@@ -504,6 +506,8 @@
       let pausedForVisibility = false;
       let moveCount = 0;
       let elapsedSeconds = 0;
+      let hullIntegrity = 100;
+      let score = 0;
       let lastDisplayedSecond = -1;
       let phaseIndex = 0;
       let phaseRemaining = 6;
@@ -581,8 +585,9 @@
           ]
         },
         {
-          name: "Limestone Choir", ringAngles: [0, STEP, 0], tideCycle: 16000, requiredGlyphs: 3,
-          parasiteInterval: 18, maxParasites: 2, parasitePatrol: true,
+          name: "Harmonic Fault Line", ringAngles: [0, STEP, 0], tideCycle: 16000, requiredGlyphs: 3,
+          alignmentToleranceDegrees: 5, parasiteInterval: 18, maxParasites: 2, parasitePatrol: true,
+          hullIntegrity: 100, hullDamage: 18, hullBonusPerPoint: 10,
           nodes: [[0, 1, "cyan"], [1, 1, "magenta"], [0, 3, "magenta"], [1, 3, "cyan"], [1, 5, "cyan"], [2, 5, "magenta"], [0, 9, "cyan"], [1, 9, "pearl"], [2, 9, "cyan"], [2, 11, "pearl"]]
         },
         {
@@ -888,6 +893,8 @@
           Math.round(normalizeAngle(rings[selectedRing].angle) * 180 / Math.PI) + "°";
         moveCount = 0;
         updateMoveCount();
+        hullIntegrity = config.hullIntegrity || 100;
+        updateHullReadout();
         elapsedSeconds = 0;
         updateLevelTimer();
         updateCoreReadout();
@@ -1869,6 +1876,11 @@
         });
         playStaticCrackle();
         shake = Math.max(shake, unit * .022);
+        const config = LEVELS[levelIndex];
+        if (config.hullDamage) {
+          hullIntegrity = Math.max(0, hullIntegrity - config.hullDamage);
+          updateHullReadout();
+        }
         pair.forEach(node => {
           node.ring = node.previous.ring;
           node.slot = node.previous.slot;
@@ -2229,6 +2241,10 @@
 
       function showVictoryScreen() {
         victoryOpen = true;
+        const config = LEVELS[levelIndex];
+        const hullBonus = Math.round(hullIntegrity * (config.hullBonusPerPoint || 0));
+        score += hullBonus;
+        updateScoreReadout();
         highestUnlockedLevel = Math.min(LEVELS.length - 1, Math.max(highestUnlockedLevel, levelIndex + 1));
         saveProgress();
         populateLevelSelect();
@@ -2240,7 +2256,8 @@
         document.getElementById("victory-copy").textContent =
           finalLevel
             ? "The whole reef is awake. The sky-light finds its way home."
-            : LEVELS[levelIndex].name + " is aligned. The next tide waits beyond.";
+            : config.name + " is aligned. The next tide waits beyond." +
+              (config.hullBonusPerPoint ? " Hull bonus +" + hullBonus + " · score " + score + "." : "");
         document.getElementById("next-level").textContent = finalLevel ? "Return to the reef" : "Continue";
         victoryOverlay.classList.remove("hidden");
         document.getElementById("next-level").focus();
@@ -2265,6 +2282,8 @@
           toast("Choose an unlocked tide.");
           return;
         }
+        score = 0;
+        updateScoreReadout();
         loadLevel(chosenLevel);
         gameStarted = true;
         titleOverlay.classList.add("hidden");
@@ -2290,6 +2309,14 @@
 
       function updateMoveCount() {
         document.getElementById("move-count").textContent = "Moves · " + moveCount;
+      }
+
+      function updateHullReadout() {
+        document.getElementById("hull-state").textContent = "Hull · " + Math.round(hullIntegrity) + "%";
+      }
+
+      function updateScoreReadout() {
+        document.getElementById("score-state").textContent = "Score · " + score;
       }
 
       function updateLevelTimer() {
