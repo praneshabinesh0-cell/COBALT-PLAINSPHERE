@@ -452,7 +452,7 @@
       let selectedRing = 1;
       let hoveredRing = -1;
       let pointer = {
-        x: -1000, y: -1000, down: false, lastAngle: 0, startAngle: 0, ring: -1,
+        x: -1000, y: -1000, down: false, lastAngle: 0, startAngle: 0, ring: -1, pointerId: null,
         moved: false, undoSnapshot: false
       };
       let shake = 0;
@@ -1861,7 +1861,11 @@
         button.title = paused ? "Resume game · P" : "Pause game · P";
         if (paused && pointer.down) {
           const ring = rings[pointer.ring];
+          if (pointer.pointerId !== null && canvas.hasPointerCapture(pointer.pointerId)) {
+            canvas.releasePointerCapture(pointer.pointerId);
+          }
           pointer.down = false;
+          pointer.pointerId = null;
           if (ring) {
             ring.dragging = false;
             ring.target = Math.round(ring.angle / STEP) * STEP;
@@ -2022,6 +2026,7 @@
         hoveredRing = index;
         pointer.down = true;
         pointer.ring = index;
+        pointer.pointerId = event.pointerId;
         pointer.lastAngle = Math.atan2(point.y - center.y, point.x - center.x);
         pointer.startAngle = rings[index].angle;
         rings[index].dragging = true;
@@ -2045,11 +2050,12 @@
         }
         if (!pointer.moved && pointer.undoSnapshot) undoStack.pop();
         pointer.undoSnapshot = false;
+        pointer.pointerId = null;
         canvas.style.cursor = hoveredRing >= 0 ? "grab" : "default";
-        canvas.releasePointerCapture(event.pointerId);
+        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       });
 
-      canvas.addEventListener("pointercancel", () => {
+      canvas.addEventListener("pointercancel", event => {
         if (!pointer.down) return;
         const ring = rings[pointer.ring];
         pointer.down = false;
@@ -2060,7 +2066,9 @@
         }
         if (!pointer.moved && pointer.undoSnapshot) undoStack.pop();
         pointer.undoSnapshot = false;
+        pointer.pointerId = null;
         canvas.style.cursor = "default";
+        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       });
 
       canvas.addEventListener("pointerleave", () => {
