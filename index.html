@@ -2104,7 +2104,7 @@
       function storeUndoState() {
         if (moving.length || portalErupting || won) return;
         undoStack.push({
-          angles: rings.map(ring => ring.angle),
+          angles: rings.map(ring => ring.target),
           nodes: nodes.map(node => ({ ring: node.ring, slot: node.slot, charge: node.charge }))
         });
         if (undoStack.length > 20) undoStack.shift();
