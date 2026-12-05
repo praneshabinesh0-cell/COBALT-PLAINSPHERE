@@ -2057,6 +2057,8 @@
       });
 
       window.addEventListener("keydown", event => {
+        if (event.target instanceof Element &&
+            event.target.closest("input, textarea, select, button, [contenteditable='true']")) return;
         const key = event.key.toLowerCase();
         if (key === "p" || key === "escape") {
           event.preventDefault();
