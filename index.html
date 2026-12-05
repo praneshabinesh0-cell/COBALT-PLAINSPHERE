@@ -536,6 +536,7 @@
       let tideTimer = 0;
       let tideCalcification = 0;
       let tideStartTime = 0;
+      let barrierAngle = 0;
       let constellationCanvas = document.createElement("canvas");
       let constellationCtx = constellationCanvas.getContext("2d");
       let revealCanvas = document.createElement("canvas");
@@ -613,6 +614,7 @@
         {
           name: "Core Interference", ringAngles: [0, STEP, 0, -STEP], tideCycle: 26000, requiredGlyphs: 6,
           alignmentToleranceDegrees: 4, portalHoldDuration: 4,
+          rotatingBarrierArcs: true, barrierSweepSpeed: .08,
           nodes: [
             [0, 0, "cyan"], [1, 0, "magenta"], [0, 2, "magenta"], [1, 2, "cyan"],
             [1, 4, "cyan"], [2, 4, "magenta"], [1, 6, "magenta"], [2, 6, "cyan"],
@@ -913,6 +915,7 @@
         victoryOpen = false;
         won = false;
         tideStartTime = performance.now();
+        barrierAngle = 0;
         phaseIndex = 0;
         phaseRemaining = (config.phaseDurations || [6, 4, 3])[0];
         lastPhaseDisplay = "";
@@ -1421,6 +1424,27 @@
             ctx.restore();
         }
         drawPerimeterThreatMarkers(time);
+      }
+
+      function drawRotatingBarrierArcs(time) {
+        if (!LEVELS[levelIndex].rotatingBarrierArcs) return;
+        const transitionPulse = phaseRemaining < 1.2 ? 1 : .68;
+        for (let arc = 0; arc < 3; arc++) {
+          const start = barrierAngle + arc * TAU / 3;
+          ctx.beginPath();
+          ctx.arc(center.x, center.y, unit * .478, start, start + Math.PI / 7);
+          ctx.lineWidth = Math.max(2, unit * .008);
+          ctx.strokeStyle = "rgba(181,131,255," + transitionPulse * (.68 + Math.sin(time * .004 + arc) * .14) + ")";
+          ctx.shadowColor = "#b58cff";
+          ctx.shadowBlur = unit * (.022 + transitionPulse * .012);
+          ctx.stroke();
+          const tip = polar(center.x, center.y, unit * .478, start + Math.PI / 7);
+          ctx.beginPath();
+          ctx.arc(tip.x, tip.y, Math.max(2, unit * .006), 0, TAU);
+          ctx.fillStyle = "#e1caff";
+          ctx.fill();
+        }
+        ctx.shadowBlur = 0;
       }
 
       function drawPerimeterThreatMarkers(time) {
@@ -1977,6 +2001,7 @@
           shake *= Math.exp(-12 * dt);
         }
         drawBezel(time);
+        drawRotatingBarrierArcs(time);
         drawHarmonicWaves(time);
         rings.slice().reverse().forEach(ring => ring.draw());
         drawRails(time);
@@ -2711,6 +2736,9 @@
           elapsedSeconds += dt;
           updateLevelTimer();
           updatePhase(dt);
+        }
+        if (gameStarted && LEVELS[levelIndex].rotatingBarrierArcs && !won) {
+          barrierAngle = normalizeAngle(barrierAngle + dt * LEVELS[levelIndex].barrierSweepSpeed);
         }
         updateTide(time);
         updateHazards(dt);
