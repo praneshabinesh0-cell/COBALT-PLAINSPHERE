@@ -391,10 +391,10 @@
     </footer>
   </main>
   <div id="message" role="status" aria-live="polite"></div>
-  <section id="title-overlay" class="screen-overlay" aria-label="Game title">
+  <section id="title-overlay" class="screen-overlay" role="dialog" aria-modal="true" aria-labelledby="title-heading">
     <div class="title-card">
       <p class="eyebrow">A living map beneath the waves</p>
-      <h2>CORAL<br>PLANISPHERE</h2>
+      <h2 id="title-heading">CORAL<br>PLANISPHERE</h2>
       <p>Turn the ancient rings. Trace the constellations. Awaken the reef.</p>
       <div class="level-picker">
         <label for="level-select">Choose an unlocked tide</label>
@@ -404,7 +404,7 @@
       <p id="progress-note" role="status" aria-live="polite"></p>
     </div>
   </section>
-  <section id="victory-overlay" class="screen-overlay hidden" aria-live="polite">
+  <section id="victory-overlay" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title" aria-live="polite">
     <div class="victory-card">
       <p class="eyebrow" id="victory-eyebrow">Portal stabilized</p>
       <h2 id="victory-title">THE REEF REMEMBERS</h2>
@@ -412,10 +412,10 @@
       <button id="next-level" class="primary-action" type="button">Continue</button>
     </div>
   </section>
-  <section id="pause-overlay" class="screen-overlay hidden" aria-label="Game paused" aria-live="polite">
+  <section id="pause-overlay" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-heading" aria-live="polite">
     <div class="title-card pause-card">
       <p class="eyebrow">The current is still</p>
-      <h2>REEF AT REST</h2>
+      <h2 id="pause-heading">REEF AT REST</h2>
       <p>Your puzzle and the tide are paused.</p>
       <div class="pause-actions">
         <button id="resume-game" class="primary-action" type="button">Resume Current</button>
