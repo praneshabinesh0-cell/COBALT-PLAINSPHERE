@@ -337,6 +337,14 @@
       to { opacity: 1; }
     }
 
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+
     @media (max-width: 620px) {
       .hud { padding: 18px; }
       .subtitle { max-width: 190px; line-height: 1.5; }
@@ -443,6 +451,7 @@
       const message = document.getElementById("message");
       const TAU = Math.PI * 2;
       const STEP = Math.PI / 6;
+      const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const COLORS = {
         cyan: { core: "#9afff2", glow: "#35f1ee", dark: "#117e8a" },
         magenta: { core: "#ffd1e7", glow: "#ff58a6", dark: "#a72867" },
@@ -2217,7 +2226,7 @@
           eruptionProgress = Math.min(1, eruptionTimer / 2.4);
           if (eruptionTimer >= 2.4 && !victoryOpen) showVictoryScreen();
         }
-        drawScene(time, dt);
+        drawScene(prefersReducedMotion ? time * .15 : time, dt);
         if (toastTimer > 0) {
           toastTimer -= dt;
           if (toastTimer <= 0) message.classList.remove("visible");
