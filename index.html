@@ -852,7 +852,7 @@
 
       function createEdges() {
         railEdges = [];
-        const gateBand = rings.length - 2;
+        const gateBand = Math.min(rings.length - 2, 1);
         for (let band = 0; band < rings.length - 1; band++) {
           for (let slot = 0; slot < 12; slot++) {
             railEdges.push({
