@@ -117,8 +117,8 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 22 // Screen Shake &amp; Hit-Stop Feedback</span>
-      <span>WASD / Hover: Drone • Q/E/Space: Ring • Drag: Rotate</span>
+      <span>Phase 23 // Magnetic Gear-Jam Anomalies</span>
+      <span>WASD/Hover: Drone • Shift: Degauss • Q/E/Space: Ring</span>
     </div>
   </div>
 
@@ -283,6 +283,9 @@
           shockwaves: [],
           oreShards: []
         },
+        parasites: [],
+        parasiteSpawnTimer: 6.5,
+        degaussPulses: [],
         drag: {
           active: false,
           pointerId: null,
@@ -548,11 +551,12 @@
           canvas.classList.remove("dragging");
         }
 
+        const isOuterJammed = state.parasites.some((p) => p.latched);
         const effectiveMaxVel = state.maxAngularVelocity * activePhase.velMult;
         for (const ringKey of ["outer", "inner"]) {
           const ring = state.rings[ringKey];
-          if (isRedLock) {
-            // Electromagnetically lock both gears during RED phase
+          if (isRedLock || (ringKey === "outer" && isOuterJammed)) {
+            // Electromagnetically lock gears during RED phase or when outer teeth are jammed by parasites
             ring.velocity = 0;
             continue;
           }
@@ -836,6 +840,54 @@
           }
 
           if (sh.y > state.height + 40) tr.oreShards.splice(i, 1);
+        }
+
+        // Magnetic Gear-Jam Parasites spawning and drift/latch behavior
+        const cx = state.width * 0.5;
+        const cy = state.height * 0.5;
+        const wheelR = Math.min(state.width, state.height) * 0.34;
+
+        state.parasiteSpawnTimer -= dt;
+        if (state.parasiteSpawnTimer <= 0 && state.parasites.length < 3) {
+          const spawnAngle = Math.random() * Math.PI * 2;
+          const spawnDist = Math.max(state.width, state.height) * 0.55;
+          state.parasites.push({
+            x: cx + Math.cos(spawnAngle) * spawnDist,
+            y: cy + Math.sin(spawnAngle) * spawnDist,
+            radius: 12,
+            speed: 55 + Math.random() * 25,
+            latched: false,
+            latchOffset: 0,
+            pulsePhase: Math.random() * Math.PI * 2
+          });
+          state.parasiteSpawnTimer = 10.0 + Math.random() * 6.0;
+        }
+
+        for (const p of state.parasites) {
+          if (p.latched) {
+            const worldA = state.rings.outer.angle + p.latchOffset;
+            p.x = cx + Math.cos(worldA) * (wheelR * 1.03);
+            p.y = cy + Math.sin(worldA) * (wheelR * 1.03);
+          } else {
+            const dx = cx - p.x;
+            const dy = cy - p.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist <= wheelR * 1.03) {
+              p.latched = true;
+              p.latchOffset = Math.atan2(p.y - cy, p.x - cx) - state.rings.outer.angle;
+            } else if (dist > 0) {
+              p.x += (dx / dist) * p.speed * dt;
+              p.y += (dy / dist) * p.speed * dt;
+            }
+          }
+        }
+
+        // Update expanding degaussing pulse rings
+        for (let i = state.degaussPulses.length - 1; i >= 0; i--) {
+          const dp = state.degaussPulses[i];
+          dp.r += 320 * dt;
+          dp.alpha = Math.max(0, 1 - dp.r / dp.maxR);
+          if (dp.r >= dp.maxR) state.degaussPulses.splice(i, 1);
         }
       }
 
@@ -1282,6 +1334,9 @@
         // Draw central sky portal core, charge ring, and swirling vortex rift
         drawSkyPortal(cx, cy, wheelRadius);
 
+        // Draw magnetic gear-jam parasites and degaussing pulse rings
+        drawParasitesAndDegauss();
+
         // Draw Player Cobalt Extraction Drone + thruster trail + protective energy halo
         drawMiningDrone();
 
@@ -1672,6 +1727,63 @@
         ctx.restore();
       }
 
+      function triggerDegaussPulse() {
+        const d = state.drone;
+        const maxR = 96;
+        state.degaussPulses.push({ x: d.x, y: d.y, r: 8, maxR, alpha: 1.0 });
+
+        for (let i = state.parasites.length - 1; i >= 0; i--) {
+          const p = state.parasites[i];
+          if (Math.hypot(p.x - d.x, p.y - d.y) <= maxR) {
+            state.parasites.splice(i, 1);
+          }
+        }
+      }
+
+      function drawParasitesAndDegauss() {
+        // Degaussing pulse rings
+        if (state.degaussPulses.length > 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (const dp of state.degaussPulses) {
+            ctx.beginPath();
+            ctx.arc(dp.x, dp.y, dp.r, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(0, 245, 212, ${(dp.alpha * 0.85).toFixed(3)})`;
+            ctx.lineWidth = 3.2 * dp.alpha + 1.0;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Magnetic ore parasites
+        for (const p of state.parasites) {
+          const pulse = 0.65 + 0.35 * Math.sin(state.time * 7.0 + p.pulsePhase);
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI * 2) / 6 + state.time * 2.2;
+            const r = i % 2 === 0 ? p.radius * (1.1 + 0.15 * pulse) : p.radius * 0.6;
+            if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+            else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          }
+          ctx.closePath();
+          ctx.fillStyle = p.latched ? "#59132B" : "#2D1E3E";
+          ctx.fill();
+          ctx.strokeStyle = p.latched ? "#FF2A54" : "#FF9F1C";
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          if (p.latched) {
+            ctx.font = "700 8px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#FF2A54";
+            ctx.fillText("JAM!", 0, -p.radius - 6);
+          }
+          ctx.restore();
+        }
+      }
+
       // Draw the controllable Cobalt Extraction Drone with thruster trail and protective energy halo
       function drawMiningDrone() {
         const d = state.drone;
@@ -2054,6 +2166,8 @@
         } else if (e.code === "Space") {
           e.preventDefault();
           state.activeRing = state.activeRing === "outer" ? "inner" : "outer";
+        } else if (e.key === "Shift") {
+          triggerDegaussPulse();
         }
       }
 
