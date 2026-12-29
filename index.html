@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 15 // Phase Mechanics (Cyan & Amber)</span>
+      <span>Phase 16 // Red Phase Electromagnetic Lockdown</span>
       <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
     </div>
   </div>
@@ -510,9 +510,21 @@
         if (state.keys.left) input -= 1;
         if (state.keys.right) input += 1;
 
+        const isRedLock = activePhase.id === "RED";
+        if (isRedLock && state.drag.active) {
+          state.drag.active = false;
+          state.drag.pointerId = null;
+          canvas.classList.remove("dragging");
+        }
+
         const effectiveMaxVel = state.maxAngularVelocity * activePhase.velMult;
         for (const ringKey of ["outer", "inner"]) {
           const ring = state.rings[ringKey];
+          if (isRedLock) {
+            // Electromagnetically lock both gears during RED phase
+            ring.velocity = 0;
+            continue;
+          }
           const isDraggingThis = state.drag.active && state.drag.ring === ringKey;
           if (!isDraggingThis) {
             if (ringKey === state.activeRing && input !== 0) {
@@ -1014,6 +1026,33 @@
 
         // Draw segmented neon radial phase barriers around the plainsphere perimeter
         drawRadialPhaseBarriers(cx, cy, wheelRadius);
+
+        // Draw electromagnetic lock clamps during RED phase
+        if (HARMONIC_PHASES[state.harmonic.index].id === "RED") {
+          ctx.save();
+          ctx.translate(cx, cy);
+          const pulse = 0.65 + 0.35 * Math.sin(state.time * 10.0);
+          ctx.strokeStyle = `rgba(255, 42, 84, ${pulse.toFixed(3)})`;
+          ctx.fillStyle = `rgba(255, 42, 84, ${(0.28 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 2.6;
+
+          for (let i = 0; i < 4; i++) {
+            ctx.save();
+            ctx.rotate((i * Math.PI) / 2 + Math.PI / 4);
+            ctx.beginPath();
+            ctx.rect(-10, -wheelRadius * 1.12, 20, wheelRadius * 0.14);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = `rgba(255, 160, 180, ${pulse.toFixed(3)})`;
+          ctx.fillText("MAG-LOCK ACTIVE", 0, wheelRadius * 0.24);
+          ctx.restore();
+        }
 
         // Draw amber friction sparks emitted when turning during CAUTION phase
         if (state.frictionSparks.length > 0) {
@@ -1576,6 +1615,7 @@
       // Mouse / touch click-and-drag rotational controls with angular inertia
       function onPointerDown(e) {
         if (e.button !== 0 && e.pointerType === "mouse") return;
+        if (HARMONIC_PHASES[state.harmonic.index].id === "RED") return; // Blocked during RED lockdown
         const cx = state.width * 0.5;
         const cy = state.height * 0.5;
         const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
