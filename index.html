@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 10 // Sky Portal Spawning</span>
+      <span>Phase 11 // Target Blueprint Mini HUD</span>
       <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
     </div>
   </div>
@@ -935,6 +935,144 @@
 
         // Draw central sky portal core, charge ring, and swirling vortex rift
         drawSkyPortal(cx, cy, wheelRadius);
+
+        // Draw miniature holographic target blueprint star chart in the top-left HUD
+        drawMiniBlueprintHUD(getCurrentBlueprint());
+      }
+
+      // Draw a miniature holographic star chart in the top-left corner previewing the target constellation
+      function drawMiniBlueprintHUD(blueprint) {
+        const panelX = 22;
+        const panelY = 66;
+        const size = 132;
+        const chartCx = panelX + size * 0.5;
+        const chartCy = panelY + size * 0.54;
+        const chartR = size * 0.36;
+
+        const outDeg = normalizeDeg360((state.rings.outer.angle * 180) / Math.PI);
+        const inDeg = normalizeDeg360((state.rings.inner.angle * 180) / Math.PI);
+
+        // Compute revealed status for each node in real time
+        const revealedMap = {};
+        for (const nodeName of blueprint.requiredNodes) {
+          const star = STAR_NODES.find((n) => n.name === nodeName);
+          if (!star) continue;
+          const isOuter = star.radiusRatio > RING_SPLIT_RATIO;
+          revealedMap[nodeName] = isOuter
+            ? isStarRevealed(star, outDeg, OUTER_APERTURES, blueprint.toleranceDeg + 6)
+            : isStarRevealed(star, inDeg, INNER_APERTURES, blueprint.toleranceDeg + 8);
+        }
+
+        ctx.save();
+
+        // Translucent holographic backing panel
+        ctx.fillStyle = "rgba(9, 14, 22, 0.72)";
+        ctx.strokeStyle = state.isAligned
+          ? "rgba(255, 209, 102, 0.72)"
+          : "rgba(0, 127, 255, 0.42)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.rect(panelX, panelY, size, size + 16);
+        ctx.fill();
+        ctx.stroke();
+
+        // Corner brackets
+        const b = 8;
+        ctx.strokeStyle = state.isAligned ? "#FFD166" : "rgba(78, 168, 222, 0.9)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(panelX, panelY + b); ctx.lineTo(panelX, panelY); ctx.lineTo(panelX + b, panelY);
+        ctx.moveTo(panelX + size - b, panelY); ctx.lineTo(panelX + size, panelY); ctx.lineTo(panelX + size, panelY + b);
+        ctx.moveTo(panelX, panelY + size + 16 - b); ctx.lineTo(panelX, panelY + size + 16); ctx.lineTo(panelX + b, panelY + size + 16);
+        ctx.moveTo(panelX + size - b, panelY + size + 16); ctx.lineTo(panelX + size, panelY + size + 16); ctx.lineTo(panelX + size, panelY + size + 16 - b);
+        ctx.stroke();
+
+        // Header text
+        ctx.fillStyle = state.isAligned ? "#FFD166" : "rgba(78, 168, 222, 0.92)";
+        ctx.font = "600 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(blueprint.name.toUpperCase(), panelX + 7, panelY + 6);
+
+        // Subtle concentric radar rings
+        ctx.strokeStyle = "rgba(0, 127, 255, 0.18)";
+        ctx.lineWidth = 0.8;
+        for (const f of [0.45, 0.78, 1.0]) {
+          ctx.beginPath();
+          ctx.arc(chartCx, chartCy, chartR * f, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Crosshairs
+        ctx.beginPath();
+        ctx.moveTo(chartCx - chartR, chartCy); ctx.lineTo(chartCx + chartR, chartCy);
+        ctx.moveTo(chartCx, chartCy - chartR); ctx.lineTo(chartCx, chartCy + chartR);
+        ctx.stroke();
+
+        // Constellation connection preview lines
+        for (const [aName, bName] of blueprint.connections) {
+          const nodeA = STAR_NODES.find((n) => n.name === aName);
+          const nodeB = STAR_NODES.find((n) => n.name === bName);
+          if (!nodeA || !nodeB) continue;
+          const aRad = (nodeA.angleDeg * Math.PI) / 180;
+          const bRad = (nodeB.angleDeg * Math.PI) / 180;
+          const ax = chartCx + Math.cos(aRad) * chartR * (nodeA.radiusRatio / 0.72);
+          const ay = chartCy + Math.sin(aRad) * chartR * (nodeA.radiusRatio / 0.72);
+          const bx = chartCx + Math.cos(bRad) * chartR * (nodeB.radiusRatio / 0.72);
+          const by = chartCy + Math.sin(bRad) * chartR * (nodeB.radiusRatio / 0.72);
+
+          const bothLit = revealedMap[aName] && revealedMap[bName];
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.strokeStyle = bothLit
+            ? "rgba(255, 209, 102, 0.85)"
+            : "rgba(78, 168, 222, 0.35)";
+          ctx.lineWidth = bothLit ? 1.5 : 1.0;
+          ctx.stroke();
+        }
+
+        // Star nodes highlighted in real time
+        for (const nodeName of blueprint.requiredNodes) {
+          const star = STAR_NODES.find((n) => n.name === nodeName);
+          if (!star) continue;
+          const rad = (star.angleDeg * Math.PI) / 180;
+          const sx = chartCx + Math.cos(rad) * chartR * (star.radiusRatio / 0.72);
+          const sy = chartCy + Math.sin(rad) * chartR * (star.radiusRatio / 0.72);
+          const lit = !!revealedMap[nodeName];
+
+          if (lit) {
+            const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 7.5);
+            g.addColorStop(0, "rgba(255, 244, 204, 0.95)");
+            g.addColorStop(0.45, "rgba(255, 209, 102, 0.75)");
+            g.addColorStop(1, "rgba(255, 209, 102, 0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 7.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.beginPath();
+          ctx.arc(sx, sy, lit ? 2.6 : 2.1, 0, Math.PI * 2);
+          ctx.fillStyle = lit ? "#FFD166" : "rgba(15, 23, 36, 0.9)";
+          ctx.fill();
+          ctx.strokeStyle = lit ? "#FFF4CC" : "rgba(78, 168, 222, 0.7)";
+          ctx.lineWidth = 1.0;
+          ctx.stroke();
+        }
+
+        // Footer readout
+        ctx.fillStyle = "rgba(203, 213, 225, 0.65)";
+        ctx.font = "500 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(
+          `${state.alignedStarCount}/${state.requiredStarCount} STARS`,
+          panelX + 7,
+          panelY + size + 11
+        );
+
+        ctx.restore();
       }
 
       // Draw central Sky Portal core charging (0% -> 100%) and animated swirling rift
