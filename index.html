@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 11 // Target Blueprint Mini HUD</span>
+      <span>Phase 12 // Multi-Constellation Wave Progression</span>
       <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
     </div>
   </div>
@@ -214,6 +214,13 @@
         time: 0,
         activeRing: "outer", // "outer" | "inner"
         activeBlueprintIndex: 0,
+        sector: 1,
+        portalsOpened: 0,
+        sectorPhase: "PLAYING", // "PLAYING" | "PORTAL_OPENING"
+        transitionTimer: 0,
+        bannerText: "",
+        bannerAlpha: 0,
+        currentBlueprint: null,
         isAligned: false,
         alignedStarCount: 0,
         requiredStarCount: 0,
@@ -503,17 +510,33 @@
         state.alignedStarCount = align.alignedStarCount;
         state.requiredStarCount = align.requiredStarCount;
 
-        // Sky portal charge (0% -> 100% while aligned) and rift tear animation
-        if (state.isAligned) {
-          state.portalCharge = Math.min(1, state.portalCharge + dt / 2.8);
-          if (state.portalCharge >= 1) {
-            state.portalOpen = true;
+        // Sky portal charge (0% -> 100% while aligned) and progression state machine
+        if (state.sectorPhase === "PLAYING") {
+          if (state.isAligned) {
+            state.portalCharge = Math.min(1, state.portalCharge + dt / 2.8);
+            if (state.portalCharge >= 1) {
+              state.portalOpen = true;
+              state.sectorPhase = "PORTAL_OPENING";
+              state.transitionTimer = 2.0;
+              state.bannerText = `RIFT OPEN // ADVANCING TO SECTOR ${state.sector + 1}`;
+              state.bannerAlpha = 1.0;
+            }
+          } else {
+            state.portalCharge = Math.max(0, state.portalCharge - dt * 0.28);
+            if (state.portalCharge < 0.98) {
+              state.portalOpen = false;
+            }
           }
-        } else {
-          state.portalCharge = Math.max(0, state.portalCharge - dt * 0.28);
-          if (state.portalCharge < 0.98) {
-            state.portalOpen = false;
+        } else if (state.sectorPhase === "PORTAL_OPENING") {
+          state.transitionTimer -= dt;
+          if (state.transitionTimer <= 0) {
+            advanceToNextSector();
           }
+        }
+
+        // Smoothly fade sector banner
+        if (state.bannerAlpha > 0) {
+          state.bannerAlpha = Math.max(0, state.bannerAlpha - dt * 0.35);
         }
 
         const targetOpen = state.portalOpen ? 1 : 0;
@@ -938,6 +961,18 @@
 
         // Draw miniature holographic target blueprint star chart in the top-left HUD
         drawMiniBlueprintHUD(getCurrentBlueprint());
+
+        // Subtle sector transition banner
+        if (state.bannerAlpha > 0.01 && state.bannerText) {
+          ctx.save();
+          ctx.globalAlpha = state.bannerAlpha;
+          ctx.font = "600 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#FFD166";
+          ctx.fillText(state.bannerText, cx, 42);
+          ctx.restore();
+        }
       }
 
       // Draw a miniature holographic star chart in the top-left corner previewing the target constellation
@@ -1219,8 +1254,63 @@
         ctx.restore();
       }
 
+      function generateProceduralBlueprint(sectorNum) {
+        const rng = mulberry32(1201 + sectorNum * 97);
+        const outerTarget = Math.floor(rng() * 360);
+        const innerTarget = Math.floor(rng() * 360);
+        const tol = Math.max(4, 10 - Math.floor(sectorNum / 2));
+
+        const outerPool = STAR_NODES.filter((n) => n.radiusRatio > RING_SPLIT_RATIO);
+        const innerPool = STAR_NODES.filter((n) => n.radiusRatio <= RING_SPLIT_RATIO);
+        const pickedOuter = outerPool.slice(0, Math.min(outerPool.length, 3 + (sectorNum % 3)));
+        const pickedInner = innerPool.slice(0, Math.min(innerPool.length, 2 + (sectorNum % 2)));
+        const nodes = [...pickedOuter, ...pickedInner];
+
+        const connections = [];
+        for (let i = 0; i < nodes.length; i++) {
+          const next = (i + 1) % nodes.length;
+          connections.push([nodes[i].name, nodes[next].name]);
+        }
+
+        return {
+          id: `sector-${sectorNum}`,
+          name: `Vein Lattice ${sectorNum}`,
+          sector: `G1201-${String.fromCharCode(65 + ((sectorNum - 1) % 26))}${sectorNum}`,
+          description: "Procedural twin-ring deep-strata constellation.",
+          targetAngles: { outer: outerTarget, inner: innerTarget },
+          toleranceDeg: tol,
+          requiredNodes: nodes.map((n) => n.name),
+          connections
+        };
+      }
+
       function getCurrentBlueprint() {
-        return CONSTELLATION_BLUEPRINTS[state.activeBlueprintIndex];
+        if (!state.currentBlueprint) {
+          state.currentBlueprint = CONSTELLATION_BLUEPRINTS[state.activeBlueprintIndex];
+        }
+        return state.currentBlueprint;
+      }
+
+      function advanceToNextSector() {
+        state.portalsOpened += 1;
+        state.sector += 1;
+        state.portalCharge = 0;
+        state.portalOpen = false;
+        state.sectorPhase = "PLAYING";
+
+        if (state.sector <= CONSTELLATION_BLUEPRINTS.length) {
+          state.activeBlueprintIndex = state.sector - 1;
+          state.currentBlueprint = CONSTELLATION_BLUEPRINTS[state.activeBlueprintIndex];
+        } else {
+          state.currentBlueprint = generateProceduralBlueprint(state.sector);
+        }
+
+        // Gentle scatter spin on both rings for the new sector puzzle
+        state.rings.outer.velocity = (state.sector % 2 === 0 ? 1 : -1) * 1.1;
+        state.rings.inner.velocity = (state.sector % 2 === 0 ? -1 : 1) * 1.3;
+
+        state.bannerText = `SECTOR ${state.sector} // ${state.currentBlueprint.name.toUpperCase()}`;
+        state.bannerAlpha = 1.0;
       }
 
       // Shortest angular distance between two degree angles in [0, 180]
@@ -1297,8 +1387,8 @@
           const portalStatus = state.portalOpen ? "RIFT OPEN" : `${portalPct}%`;
           telemetryEl.innerHTML =
             `<div>FPS: ${state.fps} | ${status} | PORTAL: ${portalStatus}</div>` +
-            `<div>TARGET: ${bp.name.toUpperCase()} (${bp.sector})</div>` +
-            `<div>STARS: ${align.alignedStarCount}/${align.requiredStarCount} | ${state.activeRing.toUpperCase()}</div>` +
+            `<div>SECTOR ${state.sector}: ${bp.name.toUpperCase()} (${bp.sector})</div>` +
+            `<div>CLEARED: ${state.portalsOpened} | STARS: ${align.alignedStarCount}/${align.requiredStarCount} | ${state.activeRing.toUpperCase()}</div>` +
             `<div>OUT: ${align.outDeg.toFixed(1)}° / ${bp.targetAngles.outer}° | IN: ${align.inDeg.toFixed(1)}° / ${bp.targetAngles.inner}°</div>` +
             `<div>TOL: ±${bp.toleranceDeg}° | VIEW: ${state.width} × ${state.height}</div>`;
         }
