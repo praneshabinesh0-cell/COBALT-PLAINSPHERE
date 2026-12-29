@@ -112,7 +112,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 1 // Project Skeleton</span>
+      <span>Phase 2 // Cobalt Alloy Star Wheel</span>
       <span>Subterranean Slate #0B0E14</span>
     </div>
   </div>
@@ -137,6 +137,8 @@
         height: window.innerHeight,
         dpr: Math.min(window.devicePixelRatio || 1, 2),
         time: 0,
+        wheelAngle: 0,
+        wheelSpeed: 0.08, // radians per second
         lastTimestamp: 0,
         fpsAccumulator: 0,
         fpsFrames: 0,
@@ -338,6 +340,7 @@
 
       function update(dt) {
         state.time += dt;
+        state.wheelAngle += state.wheelSpeed * dt;
 
         // Ambient cavern dust drift
         for (const p of state.particles) {
@@ -352,6 +355,210 @@
         }
       }
 
+      // Draw the central Cobalt Alloy Plainsphere Star Wheel using Canvas 2D primitives
+      function drawCobaltStarWheel(cx, cy, radius, angle) {
+        const teethCount = 48;
+        const outerToothR = radius * 1.07;
+        const toothBaseR = radius * 0.995;
+        const degreeRingOuter = radius * 0.96;
+        const degreeRingInner = radius * 0.80;
+        const coreR = radius * 0.78;
+        const hubR = radius * 0.14;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Soft ambient cobalt aura behind the wheel
+        const aura = ctx.createRadialGradient(0, 0, radius * 0.45, 0, 0, radius * 1.28);
+        aura.addColorStop(0, "rgba(0, 127, 255, 0.22)");
+        aura.addColorStop(0.65, "rgba(0, 127, 255, 0.06)");
+        aura.addColorStop(1, "rgba(0, 127, 255, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.28, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rotate wheel assembly
+        ctx.rotate(angle);
+
+        // 1. Outer gear teeth ring
+        const toothStep = (Math.PI * 2) / teethCount;
+        ctx.beginPath();
+        for (let i = 0; i < teethCount; i++) {
+          const a = i * toothStep;
+          const a1 = a - toothStep * 0.28;
+          const a2 = a - toothStep * 0.16;
+          const a3 = a + toothStep * 0.16;
+          const a4 = a + toothStep * 0.28;
+
+          if (i === 0) {
+            ctx.moveTo(Math.cos(a1) * toothBaseR, Math.sin(a1) * toothBaseR);
+          } else {
+            ctx.lineTo(Math.cos(a1) * toothBaseR, Math.sin(a1) * toothBaseR);
+          }
+          ctx.lineTo(Math.cos(a2) * outerToothR, Math.sin(a2) * outerToothR);
+          ctx.lineTo(Math.cos(a3) * outerToothR, Math.sin(a3) * outerToothR);
+          ctx.lineTo(Math.cos(a4) * toothBaseR, Math.sin(a4) * toothBaseR);
+        }
+        ctx.closePath();
+
+        const gearGrad = ctx.createRadialGradient(0, 0, radius * 0.85, 0, 0, outerToothR);
+        gearGrad.addColorStop(0, "rgba(18, 42, 74, 0.92)");
+        gearGrad.addColorStop(0.6, "rgba(0, 127, 255, 0.34)");
+        gearGrad.addColorStop(1, "rgba(100, 185, 255, 0.52)");
+        ctx.fillStyle = gearGrad;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(120, 198, 255, 0.65)";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // 2. Semi-transparent metallic blue (#007FFF) body fill
+        const bodyGrad = ctx.createRadialGradient(
+          -radius * 0.22, -radius * 0.24, radius * 0.08,
+          0, 0, radius
+        );
+        bodyGrad.addColorStop(0, "rgba(102, 184, 255, 0.36)");
+        bodyGrad.addColorStop(0.45, "rgba(0, 127, 255, 0.26)");
+        bodyGrad.addColorStop(0.85, "rgba(0, 92, 195, 0.32)");
+        bodyGrad.addColorStop(1, "rgba(11, 24, 46, 0.55)");
+
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fillStyle = bodyGrad;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0, 127, 255, 0.85)";
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        // 3. Concentric engraved rim rings
+        const ringDefs = [
+          { r: degreeRingOuter, lw: 1.5, color: "rgba(155, 215, 255, 0.72)" },
+          { r: degreeRingInner, lw: 1.4, color: "rgba(0, 127, 255, 0.78)" },
+          { r: coreR, lw: 1.0, color: "rgba(125, 196, 255, 0.38)" },
+          { r: radius * 0.52, lw: 1.1, color: "rgba(125, 196, 255, 0.32)" }
+        ];
+        for (const ring of ringDefs) {
+          ctx.beginPath();
+          ctx.arc(0, 0, ring.r, 0, Math.PI * 2);
+          ctx.strokeStyle = ring.color;
+          ctx.lineWidth = ring.lw;
+          ctx.stroke();
+        }
+
+        // 4. Engraved astrolabe degree markings (0..359 deg)
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const labelFontSize = Math.max(9, Math.round(radius * 0.048));
+        ctx.font = `600 ${labelFontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+
+        for (let deg = 0; deg < 360; deg += 1) {
+          ctx.save();
+          ctx.rotate((deg * Math.PI) / 180);
+
+          let tickLen = radius * 0.022;
+          let lw = 0.65;
+          let color = "rgba(148, 210, 255, 0.32)";
+
+          if (deg % 30 === 0) {
+            tickLen = radius * 0.075;
+            lw = 1.6;
+            color = "rgba(210, 238, 255, 0.92)";
+          } else if (deg % 15 === 0) {
+            tickLen = radius * 0.056;
+            lw = 1.2;
+            color = "rgba(165, 220, 255, 0.76)";
+          } else if (deg % 5 === 0) {
+            tickLen = radius * 0.038;
+            lw = 0.95;
+            color = "rgba(125, 198, 255, 0.55)";
+          }
+
+          ctx.beginPath();
+          ctx.moveTo(0, -degreeRingOuter);
+          ctx.lineTo(0, -degreeRingOuter + tickLen);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lw;
+          ctx.stroke();
+
+          if (deg % 30 === 0) {
+            ctx.fillStyle = "rgba(215, 240, 255, 0.88)";
+            ctx.fillText(`${deg}°`, 0, -degreeRingInner - (degreeRingOuter - degreeRingInner) * 0.33);
+          }
+
+          ctx.restore();
+        }
+
+        // 5. Internal star-wheel spokes (8-point structural alloy lattice)
+        for (let i = 0; i < 8; i++) {
+          ctx.save();
+          ctx.rotate((i * Math.PI) / 4);
+          const isMajor = i % 2 === 0;
+
+          ctx.beginPath();
+          ctx.moveTo(0, -hubR);
+          ctx.lineTo(0, -degreeRingInner);
+          ctx.strokeStyle = isMajor
+            ? "rgba(150, 215, 255, 0.55)"
+            : "rgba(0, 127, 255, 0.35)";
+          ctx.lineWidth = isMajor ? 2.0 : 1.1;
+          ctx.stroke();
+
+          if (isMajor) {
+            // Subtle beveled alloy blade along the cardinal spokes
+            ctx.beginPath();
+            ctx.moveTo(0, -degreeRingInner * 0.97);
+            ctx.lineTo(radius * 0.045, -hubR * 2.1);
+            ctx.lineTo(0, -hubR * 1.15);
+            ctx.lineTo(-radius * 0.045, -hubR * 2.1);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(0, 127, 255, 0.24)";
+            ctx.fill();
+            ctx.strokeStyle = "rgba(165, 222, 255, 0.58)";
+            ctx.lineWidth = 1.0;
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        // 6. Offset astrolabe ecliptic ring
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, -radius * 0.13, radius * 0.42, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(120, 200, 255, 0.48)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -radius * 0.13, radius * 0.38, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(0, 127, 255, 0.3)";
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+        ctx.restore();
+
+        // 7. Central cobalt alloy hub & pivot bearing
+        const hubGrad = ctx.createRadialGradient(-hubR * 0.25, -hubR * 0.25, hubR * 0.1, 0, 0, hubR);
+        hubGrad.addColorStop(0, "rgba(180, 228, 255, 0.85)");
+        hubGrad.addColorStop(0.45, "rgba(0, 127, 255, 0.72)");
+        hubGrad.addColorStop(1, "rgba(10, 24, 48, 0.95)");
+        ctx.beginPath();
+        ctx.arc(0, 0, hubR, 0, Math.PI * 2);
+        ctx.fillStyle = hubGrad;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(185, 232, 255, 0.85)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, hubR * 0.36, 0, Math.PI * 2);
+        ctx.fillStyle = "#0B0E14";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0, 127, 255, 0.9)";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
       function render() {
         // Draw pre-rendered slate cavern backdrop & rocky walls
         ctx.drawImage(bgCanvas, 0, 0, state.width, state.height);
@@ -364,6 +571,12 @@
           ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
           ctx.fill();
         }
+
+        // Draw central Cobalt Alloy Plainsphere Star Wheel
+        const cx = state.width * 0.5;
+        const cy = state.height * 0.5;
+        const wheelRadius = Math.min(state.width, state.height) * 0.34;
+        drawCobaltStarWheel(cx, cy, wheelRadius, state.wheelAngle);
       }
 
       function updateTelemetry(dt) {
