@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 23 // Magnetic Gear-Jam Anomalies</span>
+      <span>Phase 24 // Integrity &amp; Shield HUD Gauges</span>
       <span>WASD/Hover: Drone • Shift: Degauss • Q/E/Space: Ring</span>
     </div>
   </div>
@@ -286,6 +286,9 @@
         parasites: [],
         parasiteSpawnTimer: 6.5,
         degaussPulses: [],
+        degaussCooldown: 0,
+        degaussMaxCooldown: 2.2,
+        score: 0,
         drag: {
           active: false,
           pointerId: null,
@@ -882,6 +885,11 @@
           }
         }
 
+        // Degauss pulse cooldown
+        if (state.degaussCooldown > 0) {
+          state.degaussCooldown = Math.max(0, state.degaussCooldown - dt);
+        }
+
         // Update expanding degaussing pulse rings
         for (let i = state.degaussPulses.length - 1; i >= 0; i--) {
           const dp = state.degaussPulses[i];
@@ -1377,6 +1385,9 @@
         // Draw circular phase countdown HUD at the top center
         drawCircularPhaseTimerHUD(cx);
 
+        // Draw diegetic Hull Integrity, Degauss Pulse cooldown, and Score gauges in top-right
+        drawIntegrityHUD();
+
         // Draw tectonic tremor rumble lines, expanding shockwaves, and falling jagged ore shards
         drawTremorEffects();
 
@@ -1728,16 +1739,77 @@
       }
 
       function triggerDegaussPulse() {
+        if (state.degaussCooldown > 0) return;
         const d = state.drone;
         const maxR = 96;
+        state.degaussCooldown = state.degaussMaxCooldown;
         state.degaussPulses.push({ x: d.x, y: d.y, r: 8, maxR, alpha: 1.0 });
 
         for (let i = state.parasites.length - 1; i >= 0; i--) {
           const p = state.parasites[i];
           if (Math.hypot(p.x - d.x, p.y - d.y) <= maxR) {
             state.parasites.splice(i, 1);
+            state.score += 150;
           }
         }
+      }
+
+      // Draw crisp diegetic Hull Integrity, Degauss Cooldown, and Score gauges in top-right corner
+      function drawIntegrityHUD() {
+        const w = 164;
+        const h = 76;
+        const x = state.width - w - 22;
+        const y = 104;
+        const hullPct = Math.max(0, Math.min(100, Math.round(state.drone.hullIntegrity)));
+        const hullRatio = hullPct / 100;
+        const hullColor = hullPct > 50 ? "#00F5D4" : (hullPct > 25 ? "#FF9F1C" : "#FF2A54");
+        const cdRatio = 1 - Math.max(0, Math.min(1, state.degaussCooldown / state.degaussMaxCooldown));
+        const cdReady = state.degaussCooldown <= 0;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(9, 14, 22, 0.76)";
+        ctx.strokeStyle = "rgba(0, 127, 255, 0.42)";
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeRect(x, y, w, h);
+
+        // Hull Integrity bar
+        ctx.font = "600 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillStyle = "rgba(203, 213, 225, 0.8)";
+        ctx.fillText("HULL INTEGRITY", x + 8, y + 7);
+        ctx.textAlign = "right";
+        ctx.fillStyle = hullColor;
+        ctx.fillText(`${hullPct} HP`, x + w - 8, y + 7);
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+        ctx.fillRect(x + 8, y + 20, w - 16, 7);
+        ctx.fillStyle = hullColor;
+        ctx.fillRect(x + 8, y + 20, (w - 16) * hullRatio, 7);
+
+        // Degauss Pulse cooldown bar
+        ctx.textAlign = "left";
+        ctx.fillStyle = "rgba(203, 213, 225, 0.8)";
+        ctx.fillText("DEGAUSS PULSE", x + 8, y + 34);
+        ctx.textAlign = "right";
+        ctx.fillStyle = cdReady ? "#00F5D4" : "#FF9F1C";
+        ctx.fillText(cdReady ? "READY" : `${state.degaussCooldown.toFixed(1)}s`, x + w - 8, y + 34);
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+        ctx.fillRect(x + 8, y + 47, w - 16, 6);
+        ctx.fillStyle = cdReady ? "#00F5D4" : "#4EA8DE";
+        ctx.fillRect(x + 8, y + 47, (w - 16) * cdRatio, 6);
+
+        // Score & Sector footer
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#FFD166";
+        ctx.fillText(`SCORE: ${state.score}`, x + 8, y + 60);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "rgba(148, 163, 184, 0.8)";
+        ctx.fillText(`SEC ${state.sector}`, x + w - 8, y + 60);
+
+        ctx.restore();
       }
 
       function drawParasitesAndDegauss() {
