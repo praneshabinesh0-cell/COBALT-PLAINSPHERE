@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 7 // Constellation Blueprint Data</span>
+      <span>Phase 8 // Alignment Detection Engine</span>
       <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
     </div>
   </div>
@@ -214,6 +214,9 @@
         time: 0,
         activeRing: "outer", // "outer" | "inner"
         activeBlueprintIndex: 0,
+        isAligned: false,
+        alignedStarCount: 0,
+        requiredStarCount: 0,
         rings: {
           outer: { angle: 0, velocity: 0.06 },
           inner: { angle: 0, velocity: -0.09 }
@@ -477,6 +480,12 @@
 
           ring.angle += ring.velocity * dt;
         }
+
+        const bp = getCurrentBlueprint();
+        const align = computeBlueprintAlignment(bp);
+        state.isAligned = align.aligned;
+        state.alignedStarCount = align.alignedStarCount;
+        state.requiredStarCount = align.requiredStarCount;
 
         // Ambient cavern dust drift
         for (const p of state.particles) {
@@ -874,6 +883,29 @@
 
         // Draw dual-ring Cobalt Alloy Plainsphere with masked viewing apertures
         drawCobaltStarWheel(cx, cy, wheelRadius, state.rings.outer.angle, state.rings.inner.angle);
+
+        // Draw constellation connection beams when aligned
+        if (state.isAligned) {
+          const bp = getCurrentBlueprint();
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.strokeStyle = "rgba(255, 209, 102, 0.85)";
+          ctx.lineWidth = 2.0;
+          ctx.shadowColor = "rgba(255, 209, 102, 0.9)";
+          ctx.shadowBlur = 12;
+          for (const [aName, bName] of bp.connections) {
+            const nodeA = STAR_NODES.find((n) => n.name === aName);
+            const nodeB = STAR_NODES.find((n) => n.name === bName);
+            if (!nodeA || !nodeB) continue;
+            const aRad = (nodeA.angleDeg * Math.PI) / 180;
+            const bRad = (nodeB.angleDeg * Math.PI) / 180;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(aRad) * wheelRadius * nodeA.radiusRatio, Math.sin(aRad) * wheelRadius * nodeA.radiusRatio);
+            ctx.lineTo(Math.cos(bRad) * wheelRadius * nodeB.radiusRatio, Math.sin(bRad) * wheelRadius * nodeB.radiusRatio);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
       }
 
       function getCurrentBlueprint() {
@@ -888,13 +920,45 @@
         return Math.min(diff, 360 - diff);
       }
 
+      // Normalize any angle in degrees into [0, 360)
+      function normalizeDeg360(deg) {
+        return ((deg % 360) + 360) % 360;
+      }
+
+      // Check whether a specific star node is currently revealed through its ring's mask apertures
+      function isStarRevealed(star, ringAngleDeg, apertures, toleranceDeg) {
+        const effectiveStarAngle = normalizeDeg360(star.angleDeg);
+        for (const ap of apertures) {
+          const apWorldAngle = normalizeDeg360(ap.angleDeg + ringAngleDeg);
+          if (angularDistanceDeg(effectiveStarAngle, apWorldAngle) <= toleranceDeg) {
+            return true;
+          }
+        }
+        return false;
+      }
+
       function computeBlueprintAlignment(blueprint) {
-        const outDeg = (((state.rings.outer.angle * 180) / Math.PI) % 360 + 360) % 360;
-        const inDeg = (((state.rings.inner.angle * 180) / Math.PI) % 360 + 360) % 360;
+        const outDeg = normalizeDeg360((state.rings.outer.angle * 180) / Math.PI);
+        const inDeg = normalizeDeg360((state.rings.inner.angle * 180) / Math.PI);
         const outErr = angularDistanceDeg(outDeg, blueprint.targetAngles.outer);
         const inErr = angularDistanceDeg(inDeg, blueprint.targetAngles.inner);
         const outerAligned = outErr <= blueprint.toleranceDeg;
         const innerAligned = inErr <= blueprint.toleranceDeg;
+
+        // Per-star reveal detection using (star.angle + ringAngle) % 360 angular math
+        let alignedStarCount = 0;
+        const requiredStarCount = blueprint.requiredNodes.length;
+        for (const nodeName of blueprint.requiredNodes) {
+          const star = STAR_NODES.find((n) => n.name === nodeName);
+          if (!star) continue;
+          const isOuter = star.radiusRatio > RING_SPLIT_RATIO;
+          const revealed = isOuter
+            ? isStarRevealed(star, outDeg, OUTER_APERTURES, blueprint.toleranceDeg + 6)
+            : isStarRevealed(star, inDeg, INNER_APERTURES, blueprint.toleranceDeg + 8);
+          if (revealed) alignedStarCount += 1;
+        }
+
+        const allStarsRevealed = requiredStarCount > 0 && alignedStarCount === requiredStarCount;
         return {
           outDeg,
           inDeg,
@@ -902,7 +966,9 @@
           inErr,
           outerAligned,
           innerAligned,
-          aligned: outerAligned && innerAligned
+          alignedStarCount,
+          requiredStarCount,
+          aligned: (outerAligned && innerAligned) || allStarsRevealed
         };
       }
 
@@ -915,11 +981,11 @@
           state.fpsFrames = 0;
           const bp = getCurrentBlueprint();
           const align = computeBlueprintAlignment(bp);
-          const status = align.aligned ? "LOCKED" : "SEEKING";
+          const status = state.isAligned ? "ALIGNED" : "SEEKING";
           telemetryEl.innerHTML =
             `<div>FPS: ${state.fps} | ${status}</div>` +
             `<div>TARGET: ${bp.name.toUpperCase()} (${bp.sector})</div>` +
-            `<div>ACTIVE: ${state.activeRing.toUpperCase()} RING</div>` +
+            `<div>STARS: ${align.alignedStarCount}/${align.requiredStarCount} | ${state.activeRing.toUpperCase()}</div>` +
             `<div>OUT: ${align.outDeg.toFixed(1)}° / ${bp.targetAngles.outer}° | IN: ${align.inDeg.toFixed(1)}° / ${bp.targetAngles.inner}°</div>` +
             `<div>TOL: ±${bp.toleranceDeg}° | VIEW: ${state.width} × ${state.height}</div>`;
         }
