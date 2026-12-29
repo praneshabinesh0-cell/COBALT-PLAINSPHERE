@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 12 // Multi-Constellation Wave Progression</span>
+      <span>Phase 13 // Harmonic Phase State Machine</span>
       <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
     </div>
   </div>
@@ -205,6 +205,12 @@
         }
       ];
 
+      const HARMONIC_PHASES = [
+        { id: "CYAN",  label: "SAFE / BOOST",       color: "#00D4FF", duration: 9.0, accelMult: 1.35, dampMult: 0.78 },
+        { id: "AMBER", label: "CAUTION / FRICTION", color: "#FFB703", duration: 6.0, accelMult: 0.75, dampMult: 2.2 },
+        { id: "RED",   label: "LOCKDOWN / HAZARD",  color: "#FF4D6D", duration: 4.5, accelMult: 0.22, dampMult: 4.6 }
+      ];
+
       const RING_SPLIT_RATIO = 0.58; // Boundary between Inner and Outer rings
 
       const state = {
@@ -213,6 +219,10 @@
         dpr: Math.min(window.devicePixelRatio || 1, 2),
         time: 0,
         activeRing: "outer", // "outer" | "inner"
+        harmonic: {
+          index: 0,
+          timer: HARMONIC_PHASES[0].duration
+        },
         activeBlueprintIndex: 0,
         sector: 1,
         portalsOpened: 0,
@@ -478,6 +488,15 @@
       function update(dt) {
         state.time += dt;
 
+        // Advance continuous Harmonic Phase State Machine (CYAN -> AMBER -> RED -> ...)
+        const hp = HARMONIC_PHASES[state.harmonic.index];
+        state.harmonic.timer -= dt;
+        if (state.harmonic.timer <= 0) {
+          state.harmonic.index = (state.harmonic.index + 1) % HARMONIC_PHASES.length;
+          state.harmonic.timer = HARMONIC_PHASES[state.harmonic.index].duration;
+        }
+        const activePhase = HARMONIC_PHASES[state.harmonic.index];
+
         let input = 0;
         if (state.keys.left) input -= 1;
         if (state.keys.right) input += 1;
@@ -488,13 +507,13 @@
           if (isDraggingThis) continue;
 
           if (ringKey === state.activeRing && input !== 0) {
-            ring.velocity += input * state.keyAccel * dt;
+            ring.velocity += input * state.keyAccel * activePhase.accelMult * dt;
             ring.velocity = Math.max(
               -state.maxAngularVelocity,
               Math.min(state.maxAngularVelocity, ring.velocity)
             );
           } else {
-            const decay = Math.exp(-state.damping * dt);
+            const decay = Math.exp(-state.damping * activePhase.dampMult * dt);
             ring.velocity *= decay;
             if (Math.abs(ring.velocity) < 0.0005) {
               ring.velocity = 0;
@@ -959,6 +978,20 @@
         // Draw central sky portal core, charge ring, and swirling vortex rift
         drawSkyPortal(cx, cy, wheelRadius);
 
+        // Subtle harmonic phase edge tint during CAUTION/LOCKDOWN
+        const activePhase = HARMONIC_PHASES[state.harmonic.index];
+        if (activePhase.id !== "CYAN") {
+          const pulse = 0.5 + 0.5 * Math.sin(state.time * (activePhase.id === "RED" ? 6.0 : 2.5));
+          const edgeAlpha = activePhase.id === "RED" ? 0.14 + pulse * 0.1 : 0.06 + pulse * 0.04;
+          const vig = ctx.createRadialGradient(cx, cy, wheelRadius * 0.75, cx, cy, Math.max(state.width, state.height) * 0.7);
+          vig.addColorStop(0, "rgba(0,0,0,0)");
+          vig.addColorStop(1, activePhase.id === "RED"
+            ? `rgba(255, 77, 109, ${edgeAlpha.toFixed(3)})`
+            : `rgba(255, 183, 3, ${edgeAlpha.toFixed(3)})`);
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, state.width, state.height);
+        }
+
         // Draw miniature holographic target blueprint star chart in the top-left HUD
         drawMiniBlueprintHUD(getCurrentBlueprint());
 
@@ -1385,12 +1418,13 @@
           const status = state.isAligned ? "ALIGNED" : "SEEKING";
           const portalPct = Math.round(state.portalCharge * 100);
           const portalStatus = state.portalOpen ? "RIFT OPEN" : `${portalPct}%`;
+          const hp = HARMONIC_PHASES[state.harmonic.index];
           telemetryEl.innerHTML =
+            `<div style="color:${hp.color}">PHASE: ${hp.id} (${hp.label}) ${state.harmonic.timer.toFixed(1)}s</div>` +
             `<div>FPS: ${state.fps} | ${status} | PORTAL: ${portalStatus}</div>` +
             `<div>SECTOR ${state.sector}: ${bp.name.toUpperCase()} (${bp.sector})</div>` +
             `<div>CLEARED: ${state.portalsOpened} | STARS: ${align.alignedStarCount}/${align.requiredStarCount} | ${state.activeRing.toUpperCase()}</div>` +
-            `<div>OUT: ${align.outDeg.toFixed(1)}° / ${bp.targetAngles.outer}° | IN: ${align.inDeg.toFixed(1)}° / ${bp.targetAngles.inner}°</div>` +
-            `<div>TOL: ±${bp.toleranceDeg}° | VIEW: ${state.width} × ${state.height}</div>`;
+            `<div>OUT: ${align.outDeg.toFixed(1)}° / ${bp.targetAngles.outer}° | IN: ${align.inDeg.toFixed(1)}° / ${bp.targetAngles.inner}°</div>`;
         }
       }
 
