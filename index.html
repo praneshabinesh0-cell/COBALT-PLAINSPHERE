@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 4 // Mask Apertures</span>
+      <span>Phase 5 // Subterranean Star Node Array</span>
       <span>A/D • ←/→ • Drag to Rotate</span>
     </div>
   </div>
@@ -675,6 +675,68 @@
         ctx.drawImage(wheelCanvas, 0, 0, state.width, state.height);
       }
 
+      // Static celestial array of subterranean cobalt-gold (#FFD166) star nodes
+      // Positioned in polar coordinates beneath the wheel so they align with the cutouts
+      const STAR_NODES = [
+        { radiusRatio: 0.44, angleDeg: 18,  size: 16, pulseSpeed: 1.9, phase: 0.0,  name: "AUR-1" },
+        { radiusRatio: 0.48, angleDeg: 54,  size: 13, pulseSpeed: 2.3, phase: 1.1,  name: "AUR-2" },
+        { radiusRatio: 0.44, angleDeg: 90,  size: 18, pulseSpeed: 1.6, phase: 2.4,  name: "AUR-3" },
+        { radiusRatio: 0.46, angleDeg: 126, size: 14, pulseSpeed: 2.1, phase: 3.2,  name: "AUR-4" },
+        { radiusRatio: 0.44, angleDeg: 162, size: 17, pulseSpeed: 1.8, phase: 0.7,  name: "AUR-5" },
+        { radiusRatio: 0.50, angleDeg: 198, size: 15, pulseSpeed: 2.5, phase: 4.0,  name: "AUR-6" },
+        { radiusRatio: 0.48, angleDeg: 234, size: 13, pulseSpeed: 2.0, phase: 1.9,  name: "AUR-7" },
+        { radiusRatio: 0.46, angleDeg: 270, size: 19, pulseSpeed: 1.5, phase: 5.1,  name: "AUR-8" },
+        { radiusRatio: 0.44, angleDeg: 306, size: 15, pulseSpeed: 2.2, phase: 2.8,  name: "AUR-9" },
+        { radiusRatio: 0.46, angleDeg: 342, size: 14, pulseSpeed: 2.4, phase: 3.7,  name: "AUR-10" }
+      ];
+
+      // Draw static cobalt-gold (#FFD166) star nodes clipped strictly to the rotating wheel apertures
+      function drawSubterraneanStarNodes(cx, cy, radius, wheelAngle) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Build clipping region from the current rotated positions of the wheel cutouts
+        ctx.beginPath();
+        for (const ap of WHEEL_APERTURES) {
+          const apRad = wheelAngle + (ap.angleDeg * Math.PI) / 180;
+          const ax = Math.cos(apRad) * (radius * ap.radiusRatio);
+          const ay = Math.sin(apRad) * (radius * ap.radiusRatio);
+          const ar = radius * ap.sizeRatio;
+          ctx.moveTo(ax + ar, ay);
+          ctx.arc(ax, ay, ar, 0, Math.PI * 2);
+        }
+        ctx.clip();
+
+        // Render pulsing radial gradients for each subterranean star node beneath the wheel
+        for (const node of STAR_NODES) {
+          const nodeRad = (node.angleDeg * Math.PI) / 180;
+          const nx = Math.cos(nodeRad) * (radius * node.radiusRatio);
+          const ny = Math.sin(nodeRad) * (radius * node.radiusRatio);
+
+          const pulse = 0.72 + 0.28 * Math.sin(state.time * node.pulseSpeed + node.phase);
+          const glowR = node.size * (1.85 + 0.35 * pulse);
+
+          const grad = ctx.createRadialGradient(nx, ny, 0, nx, ny, glowR);
+          grad.addColorStop(0, `rgba(255, 244, 204, ${(0.95 * pulse).toFixed(3)})`);
+          grad.addColorStop(0.22, `rgba(255, 209, 102, ${(0.92 * pulse).toFixed(3)})`);
+          grad.addColorStop(0.55, `rgba(255, 209, 102, ${(0.28 * pulse).toFixed(3)})`);
+          grad.addColorStop(1, "rgba(255, 209, 102, 0)");
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(nx, ny, glowR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Crisp star core
+          ctx.fillStyle = "#FFD166";
+          ctx.beginPath();
+          ctx.arc(nx, ny, 2.2 + 0.8 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
       function render() {
         // Draw pre-rendered slate cavern backdrop & rocky walls
         ctx.drawImage(bgCanvas, 0, 0, state.width, state.height);
@@ -688,10 +750,14 @@
           ctx.fill();
         }
 
-        // Draw central Cobalt Alloy Plainsphere Star Wheel
         const cx = state.width * 0.5;
         const cy = state.height * 0.5;
         const wheelRadius = Math.min(state.width, state.height) * 0.34;
+
+        // Draw glowing cobalt-gold star nodes beneath the wheel (only visible through cutouts)
+        drawSubterraneanStarNodes(cx, cy, wheelRadius, state.wheelAngle);
+
+        // Draw central Cobalt Alloy Plainsphere Star Wheel with masked viewing apertures
         drawCobaltStarWheel(cx, cy, wheelRadius, state.wheelAngle);
       }
 
