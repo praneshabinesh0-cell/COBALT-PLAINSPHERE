@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 25 // Web Audio API Procedural Soundscape</span>
+      <span>Phase 26 // Dynamic Lighting &amp; Particle Pool</span>
       <span>WASD/Hover: Drone • Shift: Degauss • Q/E/Space: Ring</span>
     </div>
   </div>
@@ -904,6 +904,9 @@
           state.degaussCooldown = Math.max(0, state.degaussCooldown - dt);
         }
 
+        // Update fixed-size object-pooled particle engine
+        updateParticlePool(dt);
+
         // Update expanding degaussing pulse rings
         for (let i = state.degaussPulses.length - 1; i >= 0; i--) {
           const dp = state.degaussPulses[i];
@@ -1359,6 +1362,9 @@
         // Draw magnetic gear-jam parasites and degaussing pulse rings
         drawParasitesAndDegauss();
 
+        // Draw object-pooled dynamic lighting particles
+        drawParticlePool();
+
         // Draw Player Cobalt Extraction Drone + thruster trail + protective energy halo
         drawMiningDrone();
 
@@ -1764,6 +1770,11 @@
           if (Math.hypot(p.x - d.x, p.y - d.y) <= maxR) {
             state.parasites.splice(i, 1);
             state.score += 150;
+            for (let k = 0; k < 10; k++) {
+              const a = Math.random() * Math.PI * 2;
+              const spd = 60 + Math.random() * 140;
+              spawnPooledParticle("spark", p.x, p.y, Math.cos(a) * spd, Math.sin(a) * spd, 0.45 + Math.random() * 0.25, 2.6, "#00F5D4");
+            }
           }
         }
       }
@@ -2320,6 +2331,74 @@
         if (canvas.hasPointerCapture(e.pointerId)) {
           canvas.releasePointerCapture(e.pointerId);
         }
+      }
+
+      // Fixed-size zero-GC object-pooled particle engine (60 FPS locked)
+      const PARTICLE_POOL_SIZE = 240;
+      const particlePool = new Array(PARTICLE_POOL_SIZE);
+      for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+        particlePool[i] = { active: false, type: "dust", x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, size: 2, color: "#4EA8DE" };
+      }
+
+      function spawnPooledParticle(type, x, y, vx, vy, maxLife, size, color) {
+        for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+          const p = particlePool[i];
+          if (!p.active) {
+            p.active = true;
+            p.type = type;
+            p.x = x;
+            p.y = y;
+            p.vx = vx;
+            p.vy = vy;
+            p.life = maxLife;
+            p.maxLife = maxLife;
+            p.size = size;
+            p.color = color;
+            return;
+          }
+        }
+      }
+
+      function updateParticlePool(dt) {
+        const cx = state.width * 0.5;
+        const cy = state.height * 0.5;
+        for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+          const p = particlePool[i];
+          if (!p.active) continue;
+          p.life -= dt;
+          if (p.life <= 0) {
+            p.active = false;
+            continue;
+          }
+          if (p.type === "implosion") {
+            const dx = cx - p.x;
+            const dy = cy - p.y;
+            p.vx += dx * 2.8 * dt;
+            p.vy += dy * 2.8 * dt;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.type === "spark" || p.type === "exhaust") {
+            p.vx *= Math.exp(-3.2 * dt);
+            p.vy *= Math.exp(-3.2 * dt);
+          }
+        }
+      }
+
+      function drawParticlePool() {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+          const p = particlePool[i];
+          if (!p.active) continue;
+          const a = Math.max(0, p.life / p.maxLife);
+          ctx.globalAlpha = a * 0.85;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * a), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
 
       // Procedural Web Audio API soundscape (no external audio files)
