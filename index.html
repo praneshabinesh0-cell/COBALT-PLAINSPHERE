@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 8 // Alignment Detection Engine</span>
+      <span>Phase 9 // Starlight Energy Beams</span>
       <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
     </div>
   </div>
@@ -884,28 +884,76 @@
         // Draw dual-ring Cobalt Alloy Plainsphere with masked viewing apertures
         drawCobaltStarWheel(cx, cy, wheelRadius, state.rings.outer.angle, state.rings.inner.angle);
 
-        // Draw constellation connection beams when aligned
+        // Draw glowing golden-cyan starlight energy beams when aligned
         if (state.isAligned) {
-          const bp = getCurrentBlueprint();
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.strokeStyle = "rgba(255, 209, 102, 0.85)";
-          ctx.lineWidth = 2.0;
-          ctx.shadowColor = "rgba(255, 209, 102, 0.9)";
-          ctx.shadowBlur = 12;
-          for (const [aName, bName] of bp.connections) {
-            const nodeA = STAR_NODES.find((n) => n.name === aName);
-            const nodeB = STAR_NODES.find((n) => n.name === bName);
-            if (!nodeA || !nodeB) continue;
-            const aRad = (nodeA.angleDeg * Math.PI) / 180;
-            const bRad = (nodeB.angleDeg * Math.PI) / 180;
-            ctx.beginPath();
-            ctx.moveTo(Math.cos(aRad) * wheelRadius * nodeA.radiusRatio, Math.sin(aRad) * wheelRadius * nodeA.radiusRatio);
-            ctx.lineTo(Math.cos(bRad) * wheelRadius * nodeB.radiusRatio, Math.sin(bRad) * wheelRadius * nodeB.radiusRatio);
-            ctx.stroke();
-          }
-          ctx.restore();
+          drawStarlightEnergyBeams(cx, cy, wheelRadius, getCurrentBlueprint());
         }
+      }
+
+      // Draw additive golden-cyan laser filaments with animated light pulses along constellation edges
+      function drawStarlightEnergyBeams(cx, cy, wheelRadius, blueprint) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineCap = "round";
+
+        blueprint.connections.forEach(([aName, bName], idx) => {
+          const nodeA = STAR_NODES.find((n) => n.name === aName);
+          const nodeB = STAR_NODES.find((n) => n.name === bName);
+          if (!nodeA || !nodeB) return;
+
+          const aRad = (nodeA.angleDeg * Math.PI) / 180;
+          const bRad = (nodeB.angleDeg * Math.PI) / 180;
+          const ax = Math.cos(aRad) * wheelRadius * nodeA.radiusRatio;
+          const ay = Math.sin(aRad) * wheelRadius * nodeA.radiusRatio;
+          const bx = Math.cos(bRad) * wheelRadius * nodeB.radiusRatio;
+          const by = Math.sin(bRad) * wheelRadius * nodeB.radiusRatio;
+
+          // Layer 1: Wide cyan ambient laser glow
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.strokeStyle = "rgba(0, 212, 255, 0.32)";
+          ctx.lineWidth = 8.0;
+          ctx.stroke();
+
+          // Layer 2: Mid golden-cyan gradient filament
+          const beamGrad = ctx.createLinearGradient(ax, ay, bx, by);
+          beamGrad.addColorStop(0, "rgba(255, 209, 102, 0.9)");
+          beamGrad.addColorStop(0.5, "rgba(72, 224, 255, 0.85)");
+          beamGrad.addColorStop(1, "rgba(255, 209, 102, 0.9)");
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.strokeStyle = beamGrad;
+          ctx.lineWidth = 3.2;
+          ctx.stroke();
+
+          // Layer 3: Crisp hot core filament
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.strokeStyle = "rgba(255, 248, 220, 0.92)";
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+
+          // Animated light pulse traveling along the edge in sequence
+          const t = (state.time * 0.85 + idx * 0.22) % 1;
+          const px = ax + (bx - ax) * t;
+          const py = ay + (by - ay) * t;
+          const pulseGrad = ctx.createRadialGradient(px, py, 0, px, py, 14);
+          pulseGrad.addColorStop(0, "rgba(255, 255, 240, 1)");
+          pulseGrad.addColorStop(0.35, "rgba(255, 209, 102, 0.85)");
+          pulseGrad.addColorStop(0.7, "rgba(0, 212, 255, 0.35)");
+          pulseGrad.addColorStop(1, "rgba(0, 212, 255, 0)");
+
+          ctx.fillStyle = pulseGrad;
+          ctx.beginPath();
+          ctx.arc(px, py, 14, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        ctx.restore();
       }
 
       function getCurrentBlueprint() {
