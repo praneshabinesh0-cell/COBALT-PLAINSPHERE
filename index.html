@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 6 // Dual Ring Plainsphere</span>
+      <span>Phase 7 // Constellation Blueprint Data</span>
       <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
     </div>
   </div>
@@ -153,6 +153,58 @@
         { radiusRatio: 0.40, angleDeg: 225, sizeRatio: 0.095, label: "I-02" }
       ];
 
+      // Structured constellation blueprint library (JSON-compatible data)
+      const CONSTELLATION_BLUEPRINTS = [
+        {
+          id: "orions-anvil",
+          name: "Orion's Anvil",
+          sector: "G1201-A",
+          description: "Forge triad anchored along the outer 15° axis and inner 345° meridian.",
+          targetAngles: { outer: 15, inner: 345 },
+          toleranceDeg: 10,
+          requiredNodes: ["AUR-1", "AUR-3", "AUR-5", "SOL-1", "SOL-3"],
+          connections: [
+            ["AUR-1", "SOL-1"],
+            ["SOL-1", "AUR-3"],
+            ["AUR-3", "SOL-3"],
+            ["SOL-3", "AUR-5"],
+            ["AUR-5", "AUR-1"]
+          ]
+        },
+        {
+          id: "cobalt-lyra",
+          name: "Cobalt Lyra",
+          sector: "G1201-B",
+          description: "Harmonic resonance harp linking dual subterranean cobalt veins.",
+          targetAngles: { outer: 75, inner: 75 },
+          toleranceDeg: 8,
+          requiredNodes: ["AUR-2", "AUR-4", "AUR-6", "SOL-2", "SOL-4"],
+          connections: [
+            ["AUR-2", "SOL-2"],
+            ["SOL-2", "AUR-4"],
+            ["AUR-4", "AUR-6"],
+            ["AUR-6", "SOL-4"],
+            ["SOL-4", "AUR-2"]
+          ]
+        },
+        {
+          id: "dracos-vein",
+          name: "Draco's Vein",
+          sector: "G1201-C",
+          description: "Deep-strata serpentine seam requiring tight twin-ring alignment.",
+          targetAngles: { outer: 205, inner: 165 },
+          toleranceDeg: 6,
+          requiredNodes: ["AUR-1", "AUR-2", "AUR-4", "AUR-5", "SOL-2", "SOL-3"],
+          connections: [
+            ["AUR-1", "AUR-2"],
+            ["AUR-2", "SOL-2"],
+            ["SOL-2", "AUR-4"],
+            ["AUR-4", "SOL-3"],
+            ["SOL-3", "AUR-5"]
+          ]
+        }
+      ];
+
       const RING_SPLIT_RATIO = 0.58; // Boundary between Inner and Outer rings
 
       const state = {
@@ -161,6 +213,7 @@
         dpr: Math.min(window.devicePixelRatio || 1, 2),
         time: 0,
         activeRing: "outer", // "outer" | "inner"
+        activeBlueprintIndex: 0,
         rings: {
           outer: { angle: 0, velocity: 0.06 },
           inner: { angle: 0, velocity: -0.09 }
@@ -823,6 +876,36 @@
         drawCobaltStarWheel(cx, cy, wheelRadius, state.rings.outer.angle, state.rings.inner.angle);
       }
 
+      function getCurrentBlueprint() {
+        return CONSTELLATION_BLUEPRINTS[state.activeBlueprintIndex];
+      }
+
+      // Shortest angular distance between two degree angles in [0, 180]
+      function angularDistanceDeg(a, b) {
+        const normA = ((a % 360) + 360) % 360;
+        const normB = ((b % 360) + 360) % 360;
+        const diff = Math.abs(normA - normB);
+        return Math.min(diff, 360 - diff);
+      }
+
+      function computeBlueprintAlignment(blueprint) {
+        const outDeg = (((state.rings.outer.angle * 180) / Math.PI) % 360 + 360) % 360;
+        const inDeg = (((state.rings.inner.angle * 180) / Math.PI) % 360 + 360) % 360;
+        const outErr = angularDistanceDeg(outDeg, blueprint.targetAngles.outer);
+        const inErr = angularDistanceDeg(inDeg, blueprint.targetAngles.inner);
+        const outerAligned = outErr <= blueprint.toleranceDeg;
+        const innerAligned = inErr <= blueprint.toleranceDeg;
+        return {
+          outDeg,
+          inDeg,
+          outErr,
+          inErr,
+          outerAligned,
+          innerAligned,
+          aligned: outerAligned && innerAligned
+        };
+      }
+
       function updateTelemetry(dt) {
         state.fpsAccumulator += dt;
         state.fpsFrames += 1;
@@ -830,13 +913,15 @@
           state.fps = Math.round(state.fpsFrames / state.fpsAccumulator);
           state.fpsAccumulator = 0;
           state.fpsFrames = 0;
-          const outDeg = (((state.rings.outer.angle * 180) / Math.PI) % 360 + 360) % 360;
-          const inDeg = (((state.rings.inner.angle * 180) / Math.PI) % 360 + 360) % 360;
+          const bp = getCurrentBlueprint();
+          const align = computeBlueprintAlignment(bp);
+          const status = align.aligned ? "LOCKED" : "SEEKING";
           telemetryEl.innerHTML =
-            `<div>FPS: ${state.fps}</div>` +
+            `<div>FPS: ${state.fps} | ${status}</div>` +
+            `<div>TARGET: ${bp.name.toUpperCase()} (${bp.sector})</div>` +
             `<div>ACTIVE: ${state.activeRing.toUpperCase()} RING</div>` +
-            `<div>OUT: ${outDeg.toFixed(1)}° | IN: ${inDeg.toFixed(1)}°</div>` +
-            `<div>VIEW: ${state.width} × ${state.height}</div>`;
+            `<div>OUT: ${align.outDeg.toFixed(1)}° / ${bp.targetAngles.outer}° | IN: ${align.inDeg.toFixed(1)}° / ${bp.targetAngles.inner}°</div>` +
+            `<div>TOL: ±${bp.toleranceDeg}° | VIEW: ${state.width} × ${state.height}</div>`;
         }
       }
 
