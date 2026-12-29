@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 17 // Circular Phase Countdown HUD</span>
+      <span>Phase 18 // Phase Shift Overcharge Mechanic</span>
       <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
     </div>
   </div>
@@ -234,6 +234,9 @@
         bannerAlpha: 0,
         currentBlueprint: null,
         isAligned: false,
+        prevIsAligned: false,
+        overchargeFlash: 0,
+        overchargeCount: 0,
         alignedStarCount: 0,
         requiredStarCount: 0,
         portalCharge: 0,       // 0.0 -> 1.0 (0% -> 100%)
@@ -579,9 +582,30 @@
 
         const bp = getCurrentBlueprint();
         const align = computeBlueprintAlignment(bp);
+        state.prevIsAligned = state.isAligned;
         state.isAligned = align.aligned;
         state.alignedStarCount = align.alignedStarCount;
         state.requiredStarCount = align.requiredStarCount;
+
+        // Phase Shift Overcharge Mechanic:
+        // Completing an alignment within the final 1.5s of a CYAN phase grants +35% portal charge
+        if (
+          state.sectorPhase === "PLAYING" &&
+          state.isAligned &&
+          !state.prevIsAligned &&
+          activePhase.id === "CYAN" &&
+          state.harmonic.timer <= 1.5
+        ) {
+          state.portalCharge = Math.min(1, state.portalCharge + 0.35);
+          state.overchargeFlash = 1.0;
+          state.overchargeCount += 1;
+          state.bannerText = "HARMONIC OVERCHARGE! +35% PORTAL CHARGE";
+          state.bannerAlpha = 1.0;
+        }
+
+        if (state.overchargeFlash > 0) {
+          state.overchargeFlash = Math.max(0, state.overchargeFlash - dt * 1.8);
+        }
 
         // Sky portal charge (0% -> 100% while aligned) and progression state machine
         if (state.sectorPhase === "PLAYING") {
@@ -1075,6 +1099,23 @@
 
         // Draw central sky portal core, charge ring, and swirling vortex rift
         drawSkyPortal(cx, cy, wheelRadius);
+
+        // Harmonic Overcharge radial flash pulse
+        if (state.overchargeFlash > 0.01) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.globalCompositeOperation = "lighter";
+          const flashR = wheelRadius * (0.85 + (1 - state.overchargeFlash) * 0.65);
+          const fGrad = ctx.createRadialGradient(0, 0, wheelRadius * 0.1, 0, 0, flashR);
+          fGrad.addColorStop(0, `rgba(255, 240, 180, ${(0.45 * state.overchargeFlash).toFixed(3)})`);
+          fGrad.addColorStop(0.55, `rgba(0, 245, 212, ${(0.35 * state.overchargeFlash).toFixed(3)})`);
+          fGrad.addColorStop(1, "rgba(0, 245, 212, 0)");
+          ctx.fillStyle = fGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, flashR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
 
         // Subtle harmonic phase edge tint during CAUTION/LOCKDOWN
         const activePhase = HARMONIC_PHASES[state.harmonic.index];
