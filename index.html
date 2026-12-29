@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 13 // Harmonic Phase State Machine</span>
+      <span>Phase 14 // Radial Phase Barrier Visuals</span>
       <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
     </div>
   </div>
@@ -206,9 +206,9 @@
       ];
 
       const HARMONIC_PHASES = [
-        { id: "CYAN",  label: "SAFE / BOOST",       color: "#00D4FF", duration: 9.0, accelMult: 1.35, dampMult: 0.78 },
-        { id: "AMBER", label: "CAUTION / FRICTION", color: "#FFB703", duration: 6.0, accelMult: 0.75, dampMult: 2.2 },
-        { id: "RED",   label: "LOCKDOWN / HAZARD",  color: "#FF4D6D", duration: 4.5, accelMult: 0.22, dampMult: 4.6 }
+        { id: "CYAN",  label: "SAFE / BOOST",       color: "#00F5D4", rgb: [0, 245, 212],  pulseFreq: 2.0, duration: 9.0, accelMult: 1.35, dampMult: 0.78 },
+        { id: "AMBER", label: "CAUTION / FRICTION", color: "#FF9F1C", rgb: [255, 159, 28], pulseFreq: 4.2, duration: 6.0, accelMult: 0.75, dampMult: 2.2 },
+        { id: "RED",   label: "LOCKDOWN / HAZARD",  color: "#FF2A54", rgb: [255, 42, 84],  pulseFreq: 8.0, duration: 4.5, accelMult: 0.22, dampMult: 4.6 }
       ];
 
       const RING_SPLIT_RATIO = 0.58; // Boundary between Inner and Outer rings
@@ -221,7 +221,9 @@
         activeRing: "outer", // "outer" | "inner"
         harmonic: {
           index: 0,
-          timer: HARMONIC_PHASES[0].duration
+          timer: HARMONIC_PHASES[0].duration,
+          rgb: [0, 245, 212],
+          pulseFreq: 2.0
         },
         activeBlueprintIndex: 0,
         sector: 1,
@@ -489,13 +491,19 @@
         state.time += dt;
 
         // Advance continuous Harmonic Phase State Machine (CYAN -> AMBER -> RED -> ...)
-        const hp = HARMONIC_PHASES[state.harmonic.index];
         state.harmonic.timer -= dt;
         if (state.harmonic.timer <= 0) {
           state.harmonic.index = (state.harmonic.index + 1) % HARMONIC_PHASES.length;
           state.harmonic.timer = HARMONIC_PHASES[state.harmonic.index].duration;
         }
         const activePhase = HARMONIC_PHASES[state.harmonic.index];
+
+        // Smoothly interpolate barrier glow RGB color and pulse frequency
+        const lerpRate = Math.min(1, dt * 3.2);
+        state.harmonic.rgb[0] += (activePhase.rgb[0] - state.harmonic.rgb[0]) * lerpRate;
+        state.harmonic.rgb[1] += (activePhase.rgb[1] - state.harmonic.rgb[1]) * lerpRate;
+        state.harmonic.rgb[2] += (activePhase.rgb[2] - state.harmonic.rgb[2]) * lerpRate;
+        state.harmonic.pulseFreq += (activePhase.pulseFreq - state.harmonic.pulseFreq) * lerpRate;
 
         let input = 0;
         if (state.keys.left) input -= 1;
@@ -970,6 +978,9 @@
         // Draw dual-ring Cobalt Alloy Plainsphere with masked viewing apertures
         drawCobaltStarWheel(cx, cy, wheelRadius, state.rings.outer.angle, state.rings.inner.angle);
 
+        // Draw segmented neon radial phase barriers around the plainsphere perimeter
+        drawRadialPhaseBarriers(cx, cy, wheelRadius);
+
         // Draw glowing golden-cyan starlight energy beams when aligned
         if (state.isAligned) {
           drawStarlightEnergyBeams(cx, cy, wheelRadius, getCurrentBlueprint());
@@ -1139,6 +1150,55 @@
           panelX + 7,
           panelY + size + 11
         );
+
+        ctx.restore();
+      }
+
+      // Render segmented neon energy barriers radiating around the plainsphere perimeter
+      function drawRadialPhaseBarriers(cx, cy, wheelRadius) {
+        const r = Math.round(state.harmonic.rgb[0]);
+        const g = Math.round(state.harmonic.rgb[1]);
+        const b = Math.round(state.harmonic.rgb[2]);
+        const pulse = 0.62 + 0.38 * Math.sin(state.time * state.harmonic.pulseFreq);
+
+        const segCount = 12;
+        const arcSpan = (Math.PI * 2) / segCount;
+        const gap = arcSpan * 0.22;
+        const innerBarrierR = wheelRadius * 1.13;
+        const outerBarrierR = wheelRadius * 1.19;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-state.time * 0.14);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineCap = "round";
+
+        for (let i = 0; i < segCount; i++) {
+          const a0 = i * arcSpan + gap * 0.5;
+          const a1 = (i + 1) * arcSpan - gap * 0.5;
+          const segPulse = 0.72 + 0.28 * Math.sin(state.time * state.harmonic.pulseFreq + i * 0.55);
+
+          // Wide ambient neon glow arc
+          ctx.beginPath();
+          ctx.arc(0, 0, innerBarrierR, a0, a1);
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(0.22 * segPulse).toFixed(3)})`;
+          ctx.lineWidth = 10.0;
+          ctx.stroke();
+
+          // Crisp primary barrier arc
+          ctx.beginPath();
+          ctx.arc(0, 0, innerBarrierR, a0, a1);
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(0.78 * segPulse).toFixed(3)})`;
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+
+          // Outer thin harmonic tick arc
+          ctx.beginPath();
+          ctx.arc(0, 0, outerBarrierR, a0 + gap * 0.3, a1 - gap * 0.3);
+          ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(0.45 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
 
         ctx.restore();
       }
