@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 3 // Smooth Rotational Controls</span>
+      <span>Phase 4 // Mask Apertures</span>
       <span>A/D • ←/→ • Drag to Rotate</span>
     </div>
   </div>
@@ -136,6 +136,20 @@
       // Offscreen buffer for static procedural cavern walls
       const bgCanvas = document.createElement("canvas");
       const bgCtx = bgCanvas.getContext("2d");
+
+      // Offscreen buffer for the rotating star wheel mask + destination-out apertures
+      const wheelCanvas = document.createElement("canvas");
+      const wheelCtx = wheelCanvas.getContext("2d");
+
+      // Circular viewing apertures defined in polar coordinates on the star wheel
+      // (radiusRatio = distance from center / wheelRadius, angleDeg = polar angle, sizeRatio = cutout radius / wheelRadius)
+      const WHEEL_APERTURES = [
+        { radiusRatio: 0.44, angleDeg: 0,   sizeRatio: 0.145, label: "N-01" },
+        { radiusRatio: 0.48, angleDeg: 72,  sizeRatio: 0.125, label: "E-02" },
+        { radiusRatio: 0.44, angleDeg: 144, sizeRatio: 0.14,  label: "S-03" },
+        { radiusRatio: 0.50, angleDeg: 216, sizeRatio: 0.12,  label: "W-04" },
+        { radiusRatio: 0.46, angleDeg: 288, sizeRatio: 0.135, label: "Z-05" }
+      ];
 
       const state = {
         width: window.innerWidth,
@@ -367,6 +381,10 @@
         canvas.style.height = `${state.height}px`;
         ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
 
+        wheelCanvas.width = canvas.width;
+        wheelCanvas.height = canvas.height;
+        wheelCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+
         renderCavernBackdrop();
       }
 
@@ -411,7 +429,8 @@
         }
       }
 
-      // Draw the central Cobalt Alloy Plainsphere Star Wheel using Canvas 2D primitives
+      // Draw the central Cobalt Alloy Plainsphere Star Wheel onto an offscreen buffer
+      // and punch circular viewing apertures using destination-out compositing
       function drawCobaltStarWheel(cx, cy, radius, angle) {
         const teethCount = 48;
         const outerToothR = radius * 1.07;
@@ -421,10 +440,9 @@
         const coreR = radius * 0.78;
         const hubR = radius * 0.14;
 
+        // Soft ambient cobalt aura behind the wheel on the main canvas
         ctx.save();
         ctx.translate(cx, cy);
-
-        // Soft ambient cobalt aura behind the wheel
         const aura = ctx.createRadialGradient(0, 0, radius * 0.45, 0, 0, radius * 1.28);
         aura.addColorStop(0, "rgba(0, 127, 255, 0.22)");
         aura.addColorStop(0.65, "rgba(0, 127, 255, 0.06)");
@@ -433,13 +451,18 @@
         ctx.beginPath();
         ctx.arc(0, 0, radius * 1.28, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
 
-        // Rotate wheel assembly
-        ctx.rotate(angle);
+        // Clear offscreen wheel buffer
+        wheelCtx.save();
+        wheelCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        wheelCtx.clearRect(0, 0, state.width, state.height);
+        wheelCtx.translate(cx, cy);
+        wheelCtx.rotate(angle);
 
         // 1. Outer gear teeth ring
         const toothStep = (Math.PI * 2) / teethCount;
-        ctx.beginPath();
+        wheelCtx.beginPath();
         for (let i = 0; i < teethCount; i++) {
           const a = i * toothStep;
           const a1 = a - toothStep * 0.28;
@@ -448,28 +471,28 @@
           const a4 = a + toothStep * 0.28;
 
           if (i === 0) {
-            ctx.moveTo(Math.cos(a1) * toothBaseR, Math.sin(a1) * toothBaseR);
+            wheelCtx.moveTo(Math.cos(a1) * toothBaseR, Math.sin(a1) * toothBaseR);
           } else {
-            ctx.lineTo(Math.cos(a1) * toothBaseR, Math.sin(a1) * toothBaseR);
+            wheelCtx.lineTo(Math.cos(a1) * toothBaseR, Math.sin(a1) * toothBaseR);
           }
-          ctx.lineTo(Math.cos(a2) * outerToothR, Math.sin(a2) * outerToothR);
-          ctx.lineTo(Math.cos(a3) * outerToothR, Math.sin(a3) * outerToothR);
-          ctx.lineTo(Math.cos(a4) * toothBaseR, Math.sin(a4) * toothBaseR);
+          wheelCtx.lineTo(Math.cos(a2) * outerToothR, Math.sin(a2) * outerToothR);
+          wheelCtx.lineTo(Math.cos(a3) * outerToothR, Math.sin(a3) * outerToothR);
+          wheelCtx.lineTo(Math.cos(a4) * toothBaseR, Math.sin(a4) * toothBaseR);
         }
-        ctx.closePath();
+        wheelCtx.closePath();
 
-        const gearGrad = ctx.createRadialGradient(0, 0, radius * 0.85, 0, 0, outerToothR);
+        const gearGrad = wheelCtx.createRadialGradient(0, 0, radius * 0.85, 0, 0, outerToothR);
         gearGrad.addColorStop(0, "rgba(18, 42, 74, 0.92)");
         gearGrad.addColorStop(0.6, "rgba(0, 127, 255, 0.34)");
         gearGrad.addColorStop(1, "rgba(100, 185, 255, 0.52)");
-        ctx.fillStyle = gearGrad;
-        ctx.fill();
-        ctx.strokeStyle = "rgba(120, 198, 255, 0.65)";
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
+        wheelCtx.fillStyle = gearGrad;
+        wheelCtx.fill();
+        wheelCtx.strokeStyle = "rgba(120, 198, 255, 0.65)";
+        wheelCtx.lineWidth = 1.4;
+        wheelCtx.stroke();
 
         // 2. Semi-transparent metallic blue (#007FFF) body fill
-        const bodyGrad = ctx.createRadialGradient(
+        const bodyGrad = wheelCtx.createRadialGradient(
           -radius * 0.22, -radius * 0.24, radius * 0.08,
           0, 0, radius
         );
@@ -478,13 +501,13 @@
         bodyGrad.addColorStop(0.85, "rgba(0, 92, 195, 0.32)");
         bodyGrad.addColorStop(1, "rgba(11, 24, 46, 0.55)");
 
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, 0, Math.PI * 2);
-        ctx.fillStyle = bodyGrad;
-        ctx.fill();
-        ctx.strokeStyle = "rgba(0, 127, 255, 0.85)";
-        ctx.lineWidth = 2.2;
-        ctx.stroke();
+        wheelCtx.beginPath();
+        wheelCtx.arc(0, 0, radius, 0, Math.PI * 2);
+        wheelCtx.fillStyle = bodyGrad;
+        wheelCtx.fill();
+        wheelCtx.strokeStyle = "rgba(0, 127, 255, 0.85)";
+        wheelCtx.lineWidth = 2.2;
+        wheelCtx.stroke();
 
         // 3. Concentric engraved rim rings
         const ringDefs = [
@@ -494,22 +517,22 @@
           { r: radius * 0.52, lw: 1.1, color: "rgba(125, 196, 255, 0.32)" }
         ];
         for (const ring of ringDefs) {
-          ctx.beginPath();
-          ctx.arc(0, 0, ring.r, 0, Math.PI * 2);
-          ctx.strokeStyle = ring.color;
-          ctx.lineWidth = ring.lw;
-          ctx.stroke();
+          wheelCtx.beginPath();
+          wheelCtx.arc(0, 0, ring.r, 0, Math.PI * 2);
+          wheelCtx.strokeStyle = ring.color;
+          wheelCtx.lineWidth = ring.lw;
+          wheelCtx.stroke();
         }
 
         // 4. Engraved astrolabe degree markings (0..359 deg)
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
+        wheelCtx.textAlign = "center";
+        wheelCtx.textBaseline = "middle";
         const labelFontSize = Math.max(9, Math.round(radius * 0.048));
-        ctx.font = `600 ${labelFontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+        wheelCtx.font = `600 ${labelFontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
 
         for (let deg = 0; deg < 360; deg += 1) {
-          ctx.save();
-          ctx.rotate((deg * Math.PI) / 180);
+          wheelCtx.save();
+          wheelCtx.rotate((deg * Math.PI) / 180);
 
           let tickLen = radius * 0.022;
           let lw = 0.65;
@@ -529,90 +552,127 @@
             color = "rgba(125, 198, 255, 0.55)";
           }
 
-          ctx.beginPath();
-          ctx.moveTo(0, -degreeRingOuter);
-          ctx.lineTo(0, -degreeRingOuter + tickLen);
-          ctx.strokeStyle = color;
-          ctx.lineWidth = lw;
-          ctx.stroke();
+          wheelCtx.beginPath();
+          wheelCtx.moveTo(0, -degreeRingOuter);
+          wheelCtx.lineTo(0, -degreeRingOuter + tickLen);
+          wheelCtx.strokeStyle = color;
+          wheelCtx.lineWidth = lw;
+          wheelCtx.stroke();
 
           if (deg % 30 === 0) {
-            ctx.fillStyle = "rgba(215, 240, 255, 0.88)";
-            ctx.fillText(`${deg}°`, 0, -degreeRingInner - (degreeRingOuter - degreeRingInner) * 0.33);
+            wheelCtx.fillStyle = "rgba(215, 240, 255, 0.88)";
+            wheelCtx.fillText(`${deg}°`, 0, -degreeRingInner - (degreeRingOuter - degreeRingInner) * 0.33);
           }
 
-          ctx.restore();
+          wheelCtx.restore();
         }
 
         // 5. Internal star-wheel spokes (8-point structural alloy lattice)
         for (let i = 0; i < 8; i++) {
-          ctx.save();
-          ctx.rotate((i * Math.PI) / 4);
+          wheelCtx.save();
+          wheelCtx.rotate((i * Math.PI) / 4);
           const isMajor = i % 2 === 0;
 
-          ctx.beginPath();
-          ctx.moveTo(0, -hubR);
-          ctx.lineTo(0, -degreeRingInner);
-          ctx.strokeStyle = isMajor
+          wheelCtx.beginPath();
+          wheelCtx.moveTo(0, -hubR);
+          wheelCtx.lineTo(0, -degreeRingInner);
+          wheelCtx.strokeStyle = isMajor
             ? "rgba(150, 215, 255, 0.55)"
             : "rgba(0, 127, 255, 0.35)";
-          ctx.lineWidth = isMajor ? 2.0 : 1.1;
-          ctx.stroke();
+          wheelCtx.lineWidth = isMajor ? 2.0 : 1.1;
+          wheelCtx.stroke();
 
           if (isMajor) {
-            // Subtle beveled alloy blade along the cardinal spokes
-            ctx.beginPath();
-            ctx.moveTo(0, -degreeRingInner * 0.97);
-            ctx.lineTo(radius * 0.045, -hubR * 2.1);
-            ctx.lineTo(0, -hubR * 1.15);
-            ctx.lineTo(-radius * 0.045, -hubR * 2.1);
-            ctx.closePath();
-            ctx.fillStyle = "rgba(0, 127, 255, 0.24)";
-            ctx.fill();
-            ctx.strokeStyle = "rgba(165, 222, 255, 0.58)";
-            ctx.lineWidth = 1.0;
-            ctx.stroke();
+            wheelCtx.beginPath();
+            wheelCtx.moveTo(0, -degreeRingInner * 0.97);
+            wheelCtx.lineTo(radius * 0.045, -hubR * 2.1);
+            wheelCtx.lineTo(0, -hubR * 1.15);
+            wheelCtx.lineTo(-radius * 0.045, -hubR * 2.1);
+            wheelCtx.closePath();
+            wheelCtx.fillStyle = "rgba(0, 127, 255, 0.24)";
+            wheelCtx.fill();
+            wheelCtx.strokeStyle = "rgba(165, 222, 255, 0.58)";
+            wheelCtx.lineWidth = 1.0;
+            wheelCtx.stroke();
           }
 
-          ctx.restore();
+          wheelCtx.restore();
         }
 
         // 6. Offset astrolabe ecliptic ring
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(0, -radius * 0.13, radius * 0.42, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(120, 200, 255, 0.48)";
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, -radius * 0.13, radius * 0.38, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(0, 127, 255, 0.3)";
-        ctx.lineWidth = 0.9;
-        ctx.stroke();
-        ctx.restore();
+        wheelCtx.save();
+        wheelCtx.beginPath();
+        wheelCtx.arc(0, -radius * 0.13, radius * 0.42, 0, Math.PI * 2);
+        wheelCtx.strokeStyle = "rgba(120, 200, 255, 0.48)";
+        wheelCtx.lineWidth = 1.6;
+        wheelCtx.stroke();
+        wheelCtx.beginPath();
+        wheelCtx.arc(0, -radius * 0.13, radius * 0.38, 0, Math.PI * 2);
+        wheelCtx.strokeStyle = "rgba(0, 127, 255, 0.3)";
+        wheelCtx.lineWidth = 0.9;
+        wheelCtx.stroke();
+        wheelCtx.restore();
 
         // 7. Central cobalt alloy hub & pivot bearing
-        const hubGrad = ctx.createRadialGradient(-hubR * 0.25, -hubR * 0.25, hubR * 0.1, 0, 0, hubR);
+        const hubGrad = wheelCtx.createRadialGradient(-hubR * 0.25, -hubR * 0.25, hubR * 0.1, 0, 0, hubR);
         hubGrad.addColorStop(0, "rgba(180, 228, 255, 0.85)");
         hubGrad.addColorStop(0.45, "rgba(0, 127, 255, 0.72)");
         hubGrad.addColorStop(1, "rgba(10, 24, 48, 0.95)");
-        ctx.beginPath();
-        ctx.arc(0, 0, hubR, 0, Math.PI * 2);
-        ctx.fillStyle = hubGrad;
-        ctx.fill();
-        ctx.strokeStyle = "rgba(185, 232, 255, 0.85)";
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
+        wheelCtx.beginPath();
+        wheelCtx.arc(0, 0, hubR, 0, Math.PI * 2);
+        wheelCtx.fillStyle = hubGrad;
+        wheelCtx.fill();
+        wheelCtx.strokeStyle = "rgba(185, 232, 255, 0.85)";
+        wheelCtx.lineWidth = 1.6;
+        wheelCtx.stroke();
 
-        ctx.beginPath();
-        ctx.arc(0, 0, hubR * 0.36, 0, Math.PI * 2);
-        ctx.fillStyle = "#0B0E14";
-        ctx.fill();
-        ctx.strokeStyle = "rgba(0, 127, 255, 0.9)";
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
+        wheelCtx.beginPath();
+        wheelCtx.arc(0, 0, hubR * 0.36, 0, Math.PI * 2);
+        wheelCtx.fillStyle = "#0B0E14";
+        wheelCtx.fill();
+        wheelCtx.strokeStyle = "rgba(0, 127, 255, 0.9)";
+        wheelCtx.lineWidth = 1.4;
+        wheelCtx.stroke();
 
-        ctx.restore();
+        // 8. Punch circular viewing apertures using destination-out
+        wheelCtx.globalCompositeOperation = "destination-out";
+        for (const ap of WHEEL_APERTURES) {
+          const rad = (ap.angleDeg * Math.PI) / 180;
+          const ax = Math.cos(rad) * (radius * ap.radiusRatio);
+          const ay = Math.sin(rad) * (radius * ap.radiusRatio);
+          const ar = radius * ap.sizeRatio;
+
+          wheelCtx.beginPath();
+          wheelCtx.arc(ax, ay, ar, 0, Math.PI * 2);
+          wheelCtx.fillStyle = "#000";
+          wheelCtx.fill();
+        }
+
+        // 9. Restore source-over and stroke engraved bevel rims around each cutout
+        wheelCtx.globalCompositeOperation = "source-over";
+        for (const ap of WHEEL_APERTURES) {
+          const rad = (ap.angleDeg * Math.PI) / 180;
+          const ax = Math.cos(rad) * (radius * ap.radiusRatio);
+          const ay = Math.sin(rad) * (radius * ap.radiusRatio);
+          const ar = radius * ap.sizeRatio;
+
+          wheelCtx.beginPath();
+          wheelCtx.arc(ax, ay, ar, 0, Math.PI * 2);
+          wheelCtx.strokeStyle = "rgba(165, 224, 255, 0.9)";
+          wheelCtx.lineWidth = 2.0;
+          wheelCtx.stroke();
+
+          wheelCtx.beginPath();
+          wheelCtx.arc(ax, ay, ar + radius * 0.018, 0, Math.PI * 2);
+          wheelCtx.strokeStyle = "rgba(0, 127, 255, 0.52)";
+          wheelCtx.lineWidth = 1.0;
+          wheelCtx.stroke();
+        }
+
+        wheelCtx.restore();
+
+        // Composite the masked star wheel buffer over the underlying cavern layer
+        ctx.drawImage(wheelCanvas, 0, 0, state.width, state.height);
       }
 
       function render() {
