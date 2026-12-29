@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 21 // Sprite &amp; Hazard Collision Physics</span>
+      <span>Phase 22 // Screen Shake &amp; Hit-Stop Feedback</span>
       <span>WASD / Hover: Drone • Q/E/Space: Ring • Drag: Rotate</span>
     </div>
   </div>
@@ -237,6 +237,8 @@
         prevIsAligned: false,
         overchargeFlash: 0,
         overchargeCount: 0,
+        hitStopTimer: 0,
+        screenFlash: 0,
         alignedStarCount: 0,
         requiredStarCount: 0,
         portalCharge: 0,       // 0.0 -> 1.0 (0% -> 100%)
@@ -802,7 +804,9 @@
               d.hullIntegrity = Math.max(0, d.hullIntegrity - 12);
               d.invulnTimer = 0.65;
               d.hitFlash = 1.0;
-              tr.shake = Math.max(tr.shake, 5.0);
+              state.hitStopTimer = 0.065;
+              state.screenFlash = 0.5;
+              tr.shake = Math.max(tr.shake, 9.0);
             }
           }
 
@@ -823,7 +827,9 @@
               d.hullIntegrity = Math.max(0, d.hullIntegrity - 18);
               d.invulnTimer = 0.65;
               d.hitFlash = 1.0;
-              tr.shake = Math.max(tr.shake, 6.5);
+              state.hitStopTimer = 0.075;
+              state.screenFlash = 0.6;
+              tr.shake = Math.max(tr.shake, 11.0);
               tr.oreShards.splice(i, 1);
               continue;
             }
@@ -1332,6 +1338,14 @@
         }
 
         ctx.restore();
+
+        // Brief white screen flash on drone hazard impact
+        if (state.screenFlash > 0.01) {
+          ctx.save();
+          ctx.fillStyle = `rgba(255, 255, 255, ${state.screenFlash.toFixed(3)})`;
+          ctx.fillRect(0, 0, state.width, state.height);
+          ctx.restore();
+        }
       }
 
       // Draw warning rumble lines along cavern walls, magnetic shockwave rings, and jagged ore shards
@@ -2006,7 +2020,17 @@
         state.lastTimestamp = timestamp;
         state.dt = Math.min(Math.max(rawDt, 0), MAX_DT);
 
-        update(state.dt);
+        if (state.screenFlash > 0) {
+          state.screenFlash = Math.max(0, state.screenFlash - state.dt * 4.2);
+        }
+
+        // Hit-stop freeze frame pauses simulation briefly on hazard impact
+        if (state.hitStopTimer > 0) {
+          state.hitStopTimer = Math.max(0, state.hitStopTimer - state.dt);
+        } else {
+          update(state.dt);
+        }
+
         render();
         updateTelemetry(state.dt);
 
