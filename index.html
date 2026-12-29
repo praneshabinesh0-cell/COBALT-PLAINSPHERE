@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 9 // Starlight Energy Beams</span>
+      <span>Phase 10 // Sky Portal Spawning</span>
       <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
     </div>
   </div>
@@ -217,6 +217,10 @@
         isAligned: false,
         alignedStarCount: 0,
         requiredStarCount: 0,
+        portalCharge: 0,       // 0.0 -> 1.0 (0% -> 100%)
+        portalOpen: false,
+        portalOpenProgress: 0, // 0.0 -> 1.0 rift tear animation
+        vortexParticles: [],
         rings: {
           outer: { angle: 0, velocity: 0.06 },
           inner: { angle: 0, velocity: -0.09 }
@@ -417,7 +421,7 @@
         }
       }
 
-      // Initialize subtle ambient floating subterranean dust motes
+      // Initialize subtle ambient floating subterranean dust motes and vortex particles
       function initParticles() {
         const count = 28;
         state.particles = [];
@@ -430,6 +434,18 @@
             vy: -3 - Math.random() * 8,
             alpha: 0.08 + Math.random() * 0.16,
             phase: Math.random() * Math.PI * 2
+          });
+        }
+
+        state.vortexParticles = [];
+        for (let i = 0; i < 48; i++) {
+          state.vortexParticles.push({
+            angle: Math.random() * Math.PI * 2,
+            dist: 0.12 + Math.random() * 1.0,
+            speed: 1.4 + Math.random() * 2.2,
+            pull: 0.18 + Math.random() * 0.28,
+            size: 1.2 + Math.random() * 2.2,
+            hue: Math.random() > 0.35 ? "cyan" : "gold"
           });
         }
       }
@@ -486,6 +502,34 @@
         state.isAligned = align.aligned;
         state.alignedStarCount = align.alignedStarCount;
         state.requiredStarCount = align.requiredStarCount;
+
+        // Sky portal charge (0% -> 100% while aligned) and rift tear animation
+        if (state.isAligned) {
+          state.portalCharge = Math.min(1, state.portalCharge + dt / 2.8);
+          if (state.portalCharge >= 1) {
+            state.portalOpen = true;
+          }
+        } else {
+          state.portalCharge = Math.max(0, state.portalCharge - dt * 0.28);
+          if (state.portalCharge < 0.98) {
+            state.portalOpen = false;
+          }
+        }
+
+        const targetOpen = state.portalOpen ? 1 : 0;
+        state.portalOpenProgress += (targetOpen - state.portalOpenProgress) * Math.min(1, dt * 3.5);
+
+        // Update vortex particles swirling into the central sky portal rift
+        if (state.portalCharge > 0.05 || state.portalOpenProgress > 0.02) {
+          for (const vp of state.vortexParticles) {
+            vp.angle += vp.speed * (0.6 + state.portalCharge * 1.8) * dt;
+            vp.dist -= vp.pull * (0.5 + state.portalOpenProgress * 1.5) * dt;
+            if (vp.dist < 0.06) {
+              vp.dist = 0.75 + Math.random() * 0.45;
+              vp.angle = Math.random() * Math.PI * 2;
+            }
+          }
+        }
 
         // Ambient cavern dust drift
         for (const p of state.particles) {
@@ -888,6 +932,87 @@
         if (state.isAligned) {
           drawStarlightEnergyBeams(cx, cy, wheelRadius, getCurrentBlueprint());
         }
+
+        // Draw central sky portal core, charge ring, and swirling vortex rift
+        drawSkyPortal(cx, cy, wheelRadius);
+      }
+
+      // Draw central Sky Portal core charging (0% -> 100%) and animated swirling rift
+      function drawSkyPortal(cx, cy, wheelRadius) {
+        const hubR = wheelRadius * 0.14;
+        const charge = state.portalCharge;
+        const open = state.portalOpenProgress;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // 1. Charge gauge arc around the central hub (0% to 100%)
+        if (charge > 0.005) {
+          const gaugeR = hubR * 1.38;
+          ctx.beginPath();
+          ctx.arc(0, 0, gaugeR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge);
+          ctx.strokeStyle = state.portalOpen ? "rgba(255, 224, 130, 0.95)" : "rgba(0, 212, 255, 0.88)";
+          ctx.lineWidth = 3.0;
+          ctx.lineCap = "round";
+          ctx.stroke();
+        }
+
+        // 2. Additive swirling rift & vortex particles
+        if (charge > 0.04 || open > 0.01) {
+          ctx.globalCompositeOperation = "lighter";
+          const riftR = hubR * (0.65 + charge * 0.75 + open * 1.55);
+
+          // Core radial sky-portal glow
+          const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, riftR);
+          coreGrad.addColorStop(0, `rgba(255, 252, 235, ${(0.25 + open * 0.72).toFixed(3)})`);
+          coreGrad.addColorStop(0.28, `rgba(72, 224, 255, ${(0.2 + charge * 0.45 + open * 0.3).toFixed(3)})`);
+          coreGrad.addColorStop(0.62, `rgba(0, 127, 255, ${(0.12 + open * 0.42).toFixed(3)})`);
+          coreGrad.addColorStop(1, "rgba(0, 127, 255, 0)");
+          ctx.fillStyle = coreGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, riftR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Rotating spiral rift arms when portal opens
+          if (open > 0.02) {
+            ctx.save();
+            ctx.rotate(state.time * 2.2);
+            const armCount = 6;
+            for (let i = 0; i < armCount; i++) {
+              ctx.save();
+              ctx.rotate((i * Math.PI * 2) / armCount);
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.quadraticCurveTo(
+                riftR * 0.42, -riftR * 0.32,
+                riftR * 0.92, riftR * 0.08
+              );
+              ctx.strokeStyle = i % 2 === 0
+                ? `rgba(110, 235, 255, ${(0.65 * open).toFixed(3)})`
+                : `rgba(255, 214, 112, ${(0.55 * open).toFixed(3)})`;
+              ctx.lineWidth = 2.4 * open;
+              ctx.stroke();
+              ctx.restore();
+            }
+            ctx.restore();
+          }
+
+          // Particle vortex spiraling inward into the rift
+          for (const vp of state.vortexParticles) {
+            const pr = riftR * vp.dist;
+            const px = Math.cos(vp.angle) * pr;
+            const py = Math.sin(vp.angle) * pr;
+            const alpha = Math.min(1, charge * 0.8 + open * 0.4) * (1 - vp.dist * 0.45);
+            ctx.fillStyle = vp.hue === "cyan"
+              ? `rgba(110, 232, 255, ${alpha.toFixed(3)})`
+              : `rgba(255, 215, 110, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(px, py, vp.size * (0.6 + open * 0.6), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        ctx.restore();
       }
 
       // Draw additive golden-cyan laser filaments with animated light pulses along constellation edges
@@ -1030,8 +1155,10 @@
           const bp = getCurrentBlueprint();
           const align = computeBlueprintAlignment(bp);
           const status = state.isAligned ? "ALIGNED" : "SEEKING";
+          const portalPct = Math.round(state.portalCharge * 100);
+          const portalStatus = state.portalOpen ? "RIFT OPEN" : `${portalPct}%`;
           telemetryEl.innerHTML =
-            `<div>FPS: ${state.fps} | ${status}</div>` +
+            `<div>FPS: ${state.fps} | ${status} | PORTAL: ${portalStatus}</div>` +
             `<div>TARGET: ${bp.name.toUpperCase()} (${bp.sector})</div>` +
             `<div>STARS: ${align.alignedStarCount}/${align.requiredStarCount} | ${state.activeRing.toUpperCase()}</div>` +
             `<div>OUT: ${align.outDeg.toFixed(1)}° / ${bp.targetAngles.outer}° | IN: ${align.inDeg.toFixed(1)}° / ${bp.targetAngles.inner}°</div>` +
