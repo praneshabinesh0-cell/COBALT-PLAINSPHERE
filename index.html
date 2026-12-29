@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 26 // Dynamic Lighting &amp; Particle Pool</span>
+      <span>Phase 27 // Combo Multiplier &amp; Time-Attack Scoring</span>
       <span>WASD/Hover: Drone • Shift: Degauss • Q/E/Space: Ring</span>
     </div>
   </div>
@@ -289,6 +289,8 @@
         degaussCooldown: 0,
         degaussMaxCooldown: 2.2,
         score: 0,
+        combo: 1,
+        runTime: 0,
         drag: {
           active: false,
           pointerId: null,
@@ -527,6 +529,7 @@
 
       function update(dt) {
         state.time += dt;
+        state.runTime += dt;
 
         // Advance continuous Harmonic Phase State Machine (CYAN -> AMBER -> RED -> ...)
         state.harmonic.timer -= dt;
@@ -633,6 +636,8 @@
 
         if (state.isAligned && !state.prevIsAligned) {
           sfx.playStarChime(activePhase.id === "CYAN" && state.harmonic.timer <= 1.5 ? 1.25 : 1.0);
+          state.score += 250 * state.combo;
+          state.combo = Math.min(12, state.combo + 1);
         }
 
         // Phase Shift Overcharge Mechanic:
@@ -663,6 +668,8 @@
               state.portalOpen = true;
               state.sectorPhase = "PORTAL_OPENING";
               state.transitionTimer = 2.0;
+              state.score += 1000 * state.combo;
+              state.combo = Math.min(12, state.combo + 1);
               state.bannerText = `RIFT OPEN // ADVANCING TO SECTOR ${state.sector + 1}`;
               state.bannerAlpha = 1.0;
             }
@@ -825,6 +832,7 @@
               d.hullIntegrity = Math.max(0, d.hullIntegrity - 12);
               d.invulnTimer = 0.65;
               d.hitFlash = 1.0;
+              state.combo = 1;
               state.hitStopTimer = 0.065;
               state.screenFlash = 0.5;
               tr.shake = Math.max(tr.shake, 9.0);
@@ -848,6 +856,7 @@
               d.hullIntegrity = Math.max(0, d.hullIntegrity - 18);
               d.invulnTimer = 0.65;
               d.hitFlash = 1.0;
+              state.combo = 1;
               state.hitStopTimer = 0.075;
               state.screenFlash = 0.6;
               tr.shake = Math.max(tr.shake, 11.0);
@@ -1769,7 +1778,8 @@
           const p = state.parasites[i];
           if (Math.hypot(p.x - d.x, p.y - d.y) <= maxR) {
             state.parasites.splice(i, 1);
-            state.score += 150;
+            state.score += 150 * state.combo;
+            state.combo = Math.min(12, state.combo + 1);
             for (let k = 0; k < 10; k++) {
               const a = Math.random() * Math.PI * 2;
               const spd = 60 + Math.random() * 140;
@@ -1826,10 +1836,10 @@
         ctx.fillStyle = cdReady ? "#00F5D4" : "#4EA8DE";
         ctx.fillRect(x + 8, y + 47, (w - 16) * cdRatio, 6);
 
-        // Score & Sector footer
+        // Score, Combo & Sector footer
         ctx.textAlign = "left";
         ctx.fillStyle = "#FFD166";
-        ctx.fillText(`SCORE: ${state.score}`, x + 8, y + 60);
+        ctx.fillText(`SCORE: ${state.score} (x${state.combo})`, x + 8, y + 60);
         ctx.textAlign = "right";
         ctx.fillStyle = "rgba(148, 163, 184, 0.8)";
         ctx.fillText(`SEC ${state.sector}`, x + w - 8, y + 60);
