@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 19 // Player Mining Drone Entity</span>
+      <span>Phase 21 // Sprite &amp; Hazard Collision Physics</span>
       <span>WASD / Hover: Drone • Q/E/Space: Ring • Drag: Rotate</span>
     </div>
   </div>
@@ -268,9 +268,19 @@
           vx: 0,
           vy: 0,
           radius: 13,
-          angle: -Math.PI / 2
+          angle: -Math.PI / 2,
+          hullIntegrity: 100,
+          invulnTimer: 0,
+          hitFlash: 0
         },
         droneTrail: [],
+        tremor: {
+          timer: 8.0,
+          warning: 0,      // > 0 during rumble warning
+          shake: 0,
+          shockwaves: [],
+          oreShards: []
+        },
         drag: {
           active: false,
           pointerId: null,
@@ -732,6 +742,95 @@
           tp.life -= dt;
           if (tp.life <= 0) state.droneTrail.splice(i, 1);
         }
+
+        // Magnetic Ore Tremors & Shockwaves event system
+        const tr = state.tremor;
+        tr.shake = Math.max(0, tr.shake - dt * 14);
+        if (tr.warning > 0) {
+          tr.warning -= dt;
+          tr.shake = Math.max(tr.shake, 3.2 * (1 - tr.warning / 2.2));
+          if (tr.warning <= 0) {
+            // Launch expanding magnetic shockwave ring and falling jagged ore shards
+            const originX = state.width * (0.25 + Math.random() * 0.5);
+            const originY = state.height * (0.25 + Math.random() * 0.5);
+            tr.shockwaves.push({
+              x: originX,
+              y: originY,
+              r: 12,
+              maxR: Math.max(state.width, state.height) * 0.65,
+              speed: 360,
+              alpha: 0.9
+            });
+            tr.shake = 7.5;
+
+            const shardCount = 9 + Math.floor(Math.random() * 5);
+            for (let s = 0; s < shardCount; s++) {
+              tr.oreShards.push({
+                x: Math.random() * state.width,
+                y: -20 - Math.random() * 140,
+                vx: (Math.random() - 0.5) * 45,
+                vy: 140 + Math.random() * 180,
+                size: 8 + Math.random() * 11,
+                angle: Math.random() * Math.PI * 2,
+                spin: (Math.random() - 0.5) * 4.5,
+                hue: Math.random() > 0.4 ? "cobalt" : "amber"
+              });
+            }
+            tr.timer = 11.0 + Math.random() * 5.0;
+          }
+        } else {
+          tr.timer -= dt;
+          if (tr.timer <= 0) {
+            tr.warning = 2.2;
+          }
+        }
+
+        // Update expanding shockwaves & ring-distance collision with player drone
+        if (d.invulnTimer > 0) d.invulnTimer = Math.max(0, d.invulnTimer - dt);
+        if (d.hitFlash > 0) d.hitFlash = Math.max(0, d.hitFlash - dt * 3.5);
+
+        for (let i = tr.shockwaves.length - 1; i >= 0; i--) {
+          const sw = tr.shockwaves[i];
+          sw.r += sw.speed * dt;
+          sw.alpha = Math.max(0, 1 - sw.r / sw.maxR);
+
+          // Ring distance collision check via Math.hypot
+          if (!sw.hitDrone && d.invulnTimer <= 0 && sw.alpha > 0.12) {
+            const distFromCenter = Math.hypot(d.x - sw.x, d.y - sw.y);
+            if (Math.abs(distFromCenter - sw.r) < d.radius + 7) {
+              sw.hitDrone = true;
+              d.hullIntegrity = Math.max(0, d.hullIntegrity - 12);
+              d.invulnTimer = 0.65;
+              d.hitFlash = 1.0;
+              tr.shake = Math.max(tr.shake, 5.0);
+            }
+          }
+
+          if (sw.r >= sw.maxR) tr.shockwaves.splice(i, 1);
+        }
+
+        // Update falling jagged ore shards & circle-to-circle collision with player drone
+        for (let i = tr.oreShards.length - 1; i >= 0; i--) {
+          const sh = tr.oreShards[i];
+          sh.x += sh.vx * dt;
+          sh.y += sh.vy * dt;
+          sh.angle += sh.spin * dt;
+
+          // Circle-to-circle collision check via Math.hypot
+          if (d.invulnTimer <= 0) {
+            const dist = Math.hypot(d.x - sh.x, d.y - sh.y);
+            if (dist < d.radius + sh.size * 0.72) {
+              d.hullIntegrity = Math.max(0, d.hullIntegrity - 18);
+              d.invulnTimer = 0.65;
+              d.hitFlash = 1.0;
+              tr.shake = Math.max(tr.shake, 6.5);
+              tr.oreShards.splice(i, 1);
+              continue;
+            }
+          }
+
+          if (sh.y > state.height + 40) tr.oreShards.splice(i, 1);
+        }
       }
 
       // Draw the dual concentric Cobalt Alloy Plainsphere rings onto an offscreen buffer
@@ -1096,6 +1195,13 @@
       }
 
       function render() {
+        ctx.save();
+        if (state.tremor.shake > 0.1) {
+          const sx = (Math.random() - 0.5) * state.tremor.shake * 2;
+          const sy = (Math.random() - 0.5) * state.tremor.shake * 2;
+          ctx.translate(sx, sy);
+        }
+
         // Draw pre-rendered slate cavern backdrop & rocky walls
         ctx.drawImage(bgCanvas, 0, 0, state.width, state.height);
 
@@ -1210,6 +1316,9 @@
         // Draw circular phase countdown HUD at the top center
         drawCircularPhaseTimerHUD(cx);
 
+        // Draw tectonic tremor rumble lines, expanding shockwaves, and falling jagged ore shards
+        drawTremorEffects();
+
         // Subtle sector transition banner
         if (state.bannerAlpha > 0.01 && state.bannerText) {
           ctx.save();
@@ -1219,6 +1328,74 @@
           ctx.textBaseline = "middle";
           ctx.fillStyle = "#FFD166";
           ctx.fillText(state.bannerText, cx, 42);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // Draw warning rumble lines along cavern walls, magnetic shockwave rings, and jagged ore shards
+      function drawTremorEffects() {
+        const tr = state.tremor;
+
+        // 1. Warning rumble lines along left and right cavern walls
+        if (tr.warning > 0) {
+          const pulse = 0.5 + 0.5 * Math.sin(state.time * 18.0);
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 159, 28, ${(0.35 + 0.45 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 2.0;
+          const segments = 10;
+          for (const side of [0, 1]) {
+            const baseX = side === 0 ? 18 : state.width - 18;
+            ctx.beginPath();
+            for (let i = 0; i <= segments; i++) {
+              const py = (i / segments) * state.height;
+              const jx = (Math.random() - 0.5) * 16;
+              if (i === 0) ctx.moveTo(baseX + jx, py);
+              else ctx.lineTo(baseX + jx, py);
+            }
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 2. Expanding magnetic shockwave rings
+        if (tr.shockwaves.length > 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (const sw of tr.shockwaves) {
+            ctx.beginPath();
+            ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(0, 212, 255, ${(sw.alpha * 0.65).toFixed(3)})`;
+            ctx.lineWidth = 4.0 * sw.alpha + 1.0;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(sw.x, sw.y, sw.r * 0.94, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(255, 159, 28, ${(sw.alpha * 0.35).toFixed(3)})`;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 3. Falling jagged ore shards
+        for (const sh of tr.oreShards) {
+          ctx.save();
+          ctx.translate(sh.x, sh.y);
+          ctx.rotate(sh.angle);
+          ctx.beginPath();
+          ctx.moveTo(0, -sh.size);
+          ctx.lineTo(sh.size * 0.72, -sh.size * 0.15);
+          ctx.lineTo(sh.size * 0.45, sh.size * 0.85);
+          ctx.lineTo(-sh.size * 0.35, sh.size * 0.6);
+          ctx.lineTo(-sh.size * 0.8, -sh.size * 0.25);
+          ctx.closePath();
+          ctx.fillStyle = sh.hue === "cobalt" ? "#1E3A5F" : "#4A2E14";
+          ctx.fill();
+          ctx.strokeStyle = sh.hue === "cobalt" ? "#4EA8DE" : "#FF9F1C";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
           ctx.restore();
         }
       }
@@ -1502,13 +1679,15 @@
         ctx.save();
         ctx.translate(d.x, d.y);
 
-        // Protective energy halo
+        // Protective energy halo (flashes crimson on impact)
         const haloPulse = 0.72 + 0.28 * Math.sin(state.time * 4.5);
         const haloR = d.radius + 7 + haloPulse * 2.5;
         ctx.beginPath();
         ctx.arc(0, 0, haloR, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(0, 212, 255, ${(0.35 + 0.25 * haloPulse).toFixed(3)})`;
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = d.hitFlash > 0.05
+          ? `rgba(255, 42, 84, ${(0.5 + 0.5 * d.hitFlash).toFixed(3)})`
+          : `rgba(0, 212, 255, ${(0.35 + 0.25 * haloPulse).toFixed(3)})`;
+        ctx.lineWidth = d.hitFlash > 0.05 ? 2.6 : 1.4;
         ctx.stroke();
 
         // Drone chassis rotated toward velocity
@@ -1810,9 +1989,11 @@
           const portalPct = Math.round(state.portalCharge * 100);
           const portalStatus = state.portalOpen ? "RIFT OPEN" : `${portalPct}%`;
           const hp = HARMONIC_PHASES[state.harmonic.index];
+          const hullPct = Math.round(state.drone.hullIntegrity);
+          const hullColor = hullPct > 50 ? "#00F5D4" : (hullPct > 25 ? "#FF9F1C" : "#FF2A54");
           telemetryEl.innerHTML =
             `<div style="color:${hp.color}">PHASE: ${hp.id} (${hp.label}) ${state.harmonic.timer.toFixed(1)}s</div>` +
-            `<div>FPS: ${state.fps} | ${status} | PORTAL: ${portalStatus}</div>` +
+            `<div>HULL: <span style="color:${hullColor}">${hullPct}%</span> | PORTAL: ${portalStatus}</div>` +
             `<div>SECTOR ${state.sector}: ${bp.name.toUpperCase()} (${bp.sector})</div>` +
             `<div>CLEARED: ${state.portalsOpened} | STARS: ${align.alignedStarCount}/${align.requiredStarCount} | ${state.activeRing.toUpperCase()}</div>` +
             `<div>OUT: ${align.outDeg.toFixed(1)}° / ${bp.targetAngles.outer}° | IN: ${align.inDeg.toFixed(1)}° / ${bp.targetAngles.inner}°</div>`;
