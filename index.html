@@ -117,8 +117,8 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 18 // Phase Shift Overcharge Mechanic</span>
-      <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
+      <span>Phase 19 // Player Mining Drone Entity</span>
+      <span>WASD / Hover: Drone • Q/E/Space: Ring • Drag: Rotate</span>
     </div>
   </div>
 
@@ -253,8 +253,24 @@
         damping: 2.4,          // inertia decay rate (per second)
         keys: {
           left: false,
-          right: false
+          right: false,
+          up: false,
+          down: false
         },
+        mouse: {
+          x: window.innerWidth * 0.5,
+          y: window.innerHeight * 0.5,
+          active: false
+        },
+        drone: {
+          x: window.innerWidth * 0.5,
+          y: window.innerHeight * 0.72,
+          vx: 0,
+          vy: 0,
+          radius: 13,
+          angle: -Math.PI / 2
+        },
+        droneTrail: [],
         drag: {
           active: false,
           pointerId: null,
@@ -661,6 +677,60 @@
           }
           if (p.x < -10) p.x = state.width + 10;
           if (p.x > state.width + 10) p.x = -10;
+        }
+
+        // Update Player Cobalt Extraction Drone (WASD / ArrowUp-Down or gentle mouse hover follow)
+        const d = state.drone;
+        let dxInput = 0;
+        let dyInput = 0;
+        if (state.keys.up) dyInput -= 1;
+        if (state.keys.down) dyInput += 1;
+        if (state.keys.left) dxInput -= 1;
+        if (state.keys.right) dxInput += 1;
+
+        if (dxInput !== 0 || dyInput !== 0) {
+          const len = Math.hypot(dxInput, dyInput);
+          const accel = 540;
+          d.vx += (dxInput / len) * accel * dt;
+          d.vy += (dyInput / len) * accel * dt;
+        } else if (state.mouse.active && !state.drag.active) {
+          const tx = state.mouse.x - d.x;
+          const ty = state.mouse.y - d.y;
+          const dist = Math.hypot(tx, ty);
+          if (dist > 16) {
+            const pull = Math.min(280, dist * 2.4);
+            d.vx += (tx / dist) * pull * dt;
+            d.vy += (ty / dist) * pull * dt;
+          }
+        }
+
+        const dragFactor = Math.exp(-3.4 * dt);
+        d.vx *= dragFactor;
+        d.vy *= dragFactor;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+
+        // Keep drone within viewport bounds
+        d.x = Math.max(d.radius + 14, Math.min(state.width - d.radius - 14, d.x));
+        d.y = Math.max(d.radius + 14, Math.min(state.height - d.radius - 14, d.y));
+
+        const speed = Math.hypot(d.vx, d.vy);
+        if (speed > 12) {
+          d.angle = Math.atan2(d.vy, d.vx);
+          // Emit thruster trail particle behind the drone
+          state.droneTrail.push({
+            x: d.x - Math.cos(d.angle) * (d.radius + 2),
+            y: d.y - Math.sin(d.angle) * (d.radius + 2),
+            life: 0.28 + Math.random() * 0.16,
+            maxLife: 0.44,
+            size: 2.2 + Math.random() * 2.2
+          });
+        }
+
+        for (let i = state.droneTrail.length - 1; i >= 0; i--) {
+          const tp = state.droneTrail[i];
+          tp.life -= dt;
+          if (tp.life <= 0) state.droneTrail.splice(i, 1);
         }
       }
 
@@ -1100,6 +1170,9 @@
         // Draw central sky portal core, charge ring, and swirling vortex rift
         drawSkyPortal(cx, cy, wheelRadius);
 
+        // Draw Player Cobalt Extraction Drone + thruster trail + protective energy halo
+        drawMiningDrone();
+
         // Harmonic Overcharge radial flash pulse
         if (state.overchargeFlash > 0.01) {
           ctx.save();
@@ -1408,6 +1481,59 @@
         ctx.restore();
       }
 
+      // Draw the controllable Cobalt Extraction Drone with thruster trail and protective energy halo
+      function drawMiningDrone() {
+        const d = state.drone;
+
+        // Thruster trail particles
+        if (state.droneTrail.length > 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (const tp of state.droneTrail) {
+            const a = Math.max(0, tp.life / tp.maxLife);
+            ctx.fillStyle = `rgba(0, 224, 255, ${(a * 0.65).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(tp.x, tp.y, tp.size * a, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(d.x, d.y);
+
+        // Protective energy halo
+        const haloPulse = 0.72 + 0.28 * Math.sin(state.time * 4.5);
+        const haloR = d.radius + 7 + haloPulse * 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(0, 212, 255, ${(0.35 + 0.25 * haloPulse).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // Drone chassis rotated toward velocity
+        ctx.rotate(d.angle);
+        ctx.beginPath();
+        ctx.moveTo(d.radius + 3, 0);
+        ctx.lineTo(-d.radius * 0.75, -d.radius * 0.85);
+        ctx.lineTo(-d.radius * 0.35, 0);
+        ctx.lineTo(-d.radius * 0.75, d.radius * 0.85);
+        ctx.closePath();
+        ctx.fillStyle = "#162A45";
+        ctx.fill();
+        ctx.strokeStyle = "#7CD4FF";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Glowing cobalt core
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = "#00F5D4";
+        ctx.fill();
+
+        ctx.restore();
+      }
+
       // Draw central Sky Portal core charging (0% -> 100%) and animated swirling rift
       function drawSkyPortal(cx, cy, wheelRadius) {
         const hubR = wheelRadius * 0.14;
@@ -1706,12 +1832,16 @@
         window.requestAnimationFrame(frame);
       }
 
-      // Keyboard controls (A/D, Arrows, Q/E/Space to switch active ring)
+      // Keyboard controls (A/D, Arrows, W/S for drone, Q/E/Space to switch active ring)
       function onKeyDown(e) {
         if (e.key === "a" || e.key === "A" || e.key === "ArrowLeft") {
           state.keys.left = true;
         } else if (e.key === "d" || e.key === "D" || e.key === "ArrowRight") {
           state.keys.right = true;
+        } else if (e.key === "w" || e.key === "W" || e.key === "ArrowUp") {
+          state.keys.up = true;
+        } else if (e.key === "s" || e.key === "S" || e.key === "ArrowDown") {
+          state.keys.down = true;
         } else if (e.key === "q" || e.key === "Q") {
           state.activeRing = "outer";
         } else if (e.key === "e" || e.key === "E") {
@@ -1727,6 +1857,10 @@
           state.keys.left = false;
         } else if (e.key === "d" || e.key === "D" || e.key === "ArrowRight") {
           state.keys.right = false;
+        } else if (e.key === "w" || e.key === "W" || e.key === "ArrowUp") {
+          state.keys.up = false;
+        } else if (e.key === "s" || e.key === "S" || e.key === "ArrowDown") {
+          state.keys.down = false;
         }
       }
 
@@ -1752,6 +1886,9 @@
       }
 
       function onPointerMove(e) {
+        state.mouse.x = e.clientX;
+        state.mouse.y = e.clientY;
+        state.mouse.active = true;
         if (!state.drag.active || e.pointerId !== state.drag.pointerId) return;
         const ring = state.rings[state.drag.ring];
         const currentAngle = getPointerAngle(e.clientX, e.clientY);
