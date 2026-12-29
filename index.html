@@ -117,7 +117,7 @@
       </div>
     </div>
     <div class="hud-bottom">
-      <span>Phase 16 // Red Phase Electromagnetic Lockdown</span>
+      <span>Phase 17 // Circular Phase Countdown HUD</span>
       <span>Q/E/Space: Switch Ring • A/D • ←/→ • Drag</span>
     </div>
   </div>
@@ -1093,6 +1093,9 @@
         // Draw miniature holographic target blueprint star chart in the top-left HUD
         drawMiniBlueprintHUD(getCurrentBlueprint());
 
+        // Draw circular phase countdown HUD at the top center
+        drawCircularPhaseTimerHUD(cx);
+
         // Subtle sector transition banner
         if (state.bannerAlpha > 0.01 && state.bannerText) {
           ctx.save();
@@ -1104,6 +1107,80 @@
           ctx.fillText(state.bannerText, cx, 42);
           ctx.restore();
         }
+      }
+
+      // Draw a radial arc countdown ring at the top center showing exact remaining ms and upcoming phase preview
+      function drawCircularPhaseTimerHUD(cx) {
+        const cy = 44;
+        const r = 27;
+        const currentPhase = HARMONIC_PHASES[state.harmonic.index];
+        const nextPhase = HARMONIC_PHASES[(state.harmonic.index + 1) % HARMONIC_PHASES.length];
+        const ratio = Math.max(0, Math.min(1, state.harmonic.timer / currentPhase.duration));
+        const remainingMs = Math.max(0, Math.ceil(state.harmonic.timer * 1000));
+        const isWarning = state.harmonic.timer <= 2.0;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Translucent dark slate backing
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(9, 14, 22, 0.78)";
+        ctx.fill();
+
+        // Outer upcoming phase color preview ring
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = nextPhase.color;
+        ctx.globalAlpha = isWarning ? 0.55 + 0.45 * Math.sin(state.time * 14.0) : 0.35;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        // Warning ticks around the perimeter
+        const ticks = 12;
+        for (let i = 0; i < ticks; i++) {
+          const a = (i * Math.PI * 2) / ticks - Math.PI / 2;
+          const activeTick = isWarning && (i % 2 === 0);
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * (r + 1.5), Math.sin(a) * (r + 1.5));
+          ctx.lineTo(Math.cos(a) * (r + (activeTick ? 4.5 : 3.2)), Math.sin(a) * (r + (activeTick ? 4.5 : 3.2)));
+          ctx.strokeStyle = activeTick ? nextPhase.color : "rgba(148, 163, 184, 0.28)";
+          ctx.lineWidth = activeTick ? 1.8 : 1.0;
+          ctx.stroke();
+        }
+
+        // Background track
+        ctx.beginPath();
+        ctx.arc(0, 0, r - 2, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+
+        // Depleting radial arc for current phase
+        ctx.beginPath();
+        ctx.arc(0, 0, r - 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.strokeStyle = currentPhase.color;
+        ctx.lineWidth = 3.4;
+        ctx.lineCap = "round";
+        ctx.stroke();
+
+        // Exact remaining milliseconds readout
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = isWarning ? nextPhase.color : "#E2E8F0";
+        ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.fillText(`${remainingMs}`, 0, -2);
+
+        ctx.fillStyle = "rgba(148, 163, 184, 0.75)";
+        ctx.font = "500 7px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.fillText("MS", 0, 8);
+
+        ctx.fillStyle = nextPhase.color;
+        ctx.font = "600 8px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.fillText(`NEXT: ${nextPhase.id}`, 0, r + 15);
+
+        ctx.restore();
       }
 
       // Draw a miniature holographic star chart in the top-left corner previewing the target constellation
